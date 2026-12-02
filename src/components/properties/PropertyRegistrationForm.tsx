@@ -765,10 +765,14 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
         buildingUse: targetUse || prev.buildingUse,
       }));
     } else if (propertyType === 'APARTMENT') {
+      const dongMatch = cleanDetail.match(/(\d+)\s*동/);
+      const hoMatch = cleanDetail.match(/(\d+)\s*호/);
       setApartmentData((prev: any) => ({
         ...prev,
         currentFloor: targetFloor,
-        supplyArea: targetArea !== undefined ? targetArea : prev.supplyArea,
+        buildingNo: dongMatch ? `${dongMatch[1]}동` : prev.buildingNo,
+        unitNo: hoMatch ? `${hoMatch[1]}호` : prev.unitNo,
+        // 주의: 아파트는 층별/건물 전체 건축면적(예: 3845.2㎡)으로 세대 공급면적을 덮어쓰지 않음
       }));
     }
   };
@@ -1019,25 +1023,46 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
       const aptSupp = data.supplyArea || data.exclusiveArea;
       const aptSuppPy = data.supplyAreaPyeong || (aptSupp ? +(aptSupp * 0.3025).toFixed(2) : undefined);
 
-      // 선택된 동 또는 기본 첫 동
-      const targetDong = (data as any).selectedDong || (data.dongList && data.dongList.length > 0 ? data.dongList[0] : undefined);
-      // 유닛이 있으면 해당 동의 첫 호수 또는 매칭 호수
-      const targetUnit = data.unitList && data.unitList.length > 0
-        ? (targetDong ? data.unitList.find((u) => u.dong && (u.dong === targetDong || u.dong.replace(/동$/, '') === targetDong.replace(/동$/, ''))) || data.unitList[0] : data.unitList[0])
-        : undefined;
+      // 상세주소에 이미 입력된 동/호수가 있으면 최우선 존중 (101동 101호로 강제 덮어쓰기 방지)
+      const detailDongMatch = detailAddress ? detailAddress.match(/(\d+)\s*동/) : null;
+      const detailHoMatch = detailAddress ? detailAddress.match(/(\d+)\s*호/) : null;
+      const explicitDetailDong = detailDongMatch ? `${detailDongMatch[1]}동` : undefined;
+      const explicitDetailHo = detailHoMatch ? `${detailHoMatch[1]}호` : undefined;
+
+      // 선택된 동 > 상세주소 동 > (신규 등록 시에만) 첫 번째 동
+      const targetDong =
+        (data as any).selectedDong ||
+        explicitDetailDong ||
+        (!isEditMode && data.dongList && data.dongList.length > 0 ? data.dongList[0] : undefined);
+
+      // 상세주소의 동·호수와 정확히 일치하는 전유부가 있을 때만 우선 매칭, 없을 때 임의로 101호 덮어쓰기 방지
+      let targetUnit: PublicBuildingUnitInfo | undefined = undefined;
+      if (data.unitList && data.unitList.length > 0) {
+        if (explicitDetailDong || explicitDetailHo) {
+          targetUnit = data.unitList.find((u) => {
+            const dongOk = !explicitDetailDong || (u.dong && u.dong.replace(/동$/, '') === explicitDetailDong.replace(/동$/, ''));
+            const hoOk = !explicitDetailHo || (u.ho && u.ho.replace(/호$/, '') === explicitDetailHo.replace(/호$/, ''));
+            return dongOk && hoOk;
+          });
+        } else if (!isEditMode) {
+          targetUnit = targetDong
+            ? data.unitList.find((u) => u.dong && (u.dong === targetDong || u.dong.replace(/동$/, '') === targetDong.replace(/동$/, ''))) || data.unitList[0]
+            : data.unitList[0];
+        }
+      }
 
       const effectiveExcl = targetUnit?.exclusiveArea ?? aptExcl;
       const effectiveExclPy = targetUnit?.exclusiveAreaPyeong ?? aptExclPy;
-      const effectiveSupp = targetUnit?.supplyArea ?? aptSupp;
-      const effectiveSuppPy = targetUnit?.supplyAreaPyeong ?? aptSuppPy;
+      const effectiveSupp = targetUnit?.supplyArea ?? (aptSupp && aptSupp < 500 ? aptSupp : undefined);
+      const effectiveSuppPy = targetUnit?.supplyAreaPyeong ?? (effectiveSupp ? +(effectiveSupp * 0.3025).toFixed(2) : aptSuppPy);
       const suppPyeongNum = effectiveSuppPy ? Math.round(effectiveSuppPy) : (effectiveSupp ? Math.round(effectiveSupp * 0.3025) : 34);
       const autoPyeongType = `${suppPyeongNum}평형`;
 
       setApartmentData((prev: any) => ({
         ...prev,
         complexName: complex || prev.complexName,
-        buildingNo: targetDong || targetUnit?.dong || prev.buildingNo,
-        unitNo: targetUnit?.ho || prev.unitNo,
+        buildingNo: explicitDetailDong || targetDong || targetUnit?.dong || prev.buildingNo,
+        unitNo: explicitDetailHo || targetUnit?.ho || prev.unitNo,
         exclusiveArea: effectiveExcl !== undefined ? effectiveExcl : prev.exclusiveArea,
         exclusiveAreaPyeong: effectiveExclPy !== undefined ? effectiveExclPy : prev.exclusiveAreaPyeong,
         supplyArea: effectiveSupp !== undefined ? effectiveSupp : prev.supplyArea,

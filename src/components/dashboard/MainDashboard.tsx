@@ -337,7 +337,12 @@ const DashboardContent: React.FC = () => {
                   p.status === mergedProps[i]?.status &&
                   p.price === mergedProps[i]?.price &&
                   p.deposit === mergedProps[i]?.deposit &&
-                  p.monthlyRent === mergedProps[i]?.monthlyRent
+                  p.monthlyRent === mergedProps[i]?.monthlyRent &&
+                  p.updatedAt === mergedProps[i]?.updatedAt &&
+                  p.detailAddress === mergedProps[i]?.detailAddress &&
+                  p.apartmentDetail?.buildingNo === mergedProps[i]?.apartmentDetail?.buildingNo &&
+                  p.apartmentDetail?.unitNo === mergedProps[i]?.apartmentDetail?.unitNo &&
+                  p.apartmentDetail?.supplyArea === mergedProps[i]?.apartmentDetail?.supplyArea
               )
             ) {
               return prev;
