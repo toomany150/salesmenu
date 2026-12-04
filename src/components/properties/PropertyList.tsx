@@ -479,9 +479,9 @@ export const PropertyList: React.FC<PropertyListProps> = ({
     const hasOwner = contact.isDifferentOwner && !!(contact.ownerName || contact.ownerPhone);
 
     return (
-      <div className={`flex flex-col ${align === 'right' ? 'items-end text-right' : 'items-start text-left'} gap-0.5 mt-0.5 shrink-0`}>
+      <div className={`flex flex-col ${align === 'right' ? 'items-start text-left sm:items-end sm:text-right w-full sm:w-auto' : 'items-start text-left w-full'} gap-0.5 mt-0.5 max-w-full`}>
         {/* 1) 의뢰 고객 연락처 */}
-        <div className="flex items-center gap-1.5 text-[11px] flex-wrap">
+        <div className="flex items-center gap-1.5 text-[11px] flex-wrap max-w-full">
           <span className="text-[10px] font-bold text-slate-500">고객:</span>
           {hasCustomer ? (
             <>
@@ -616,7 +616,7 @@ export const PropertyList: React.FC<PropertyListProps> = ({
       />
 
       {/* 2. 보기 모드 전환 및 결과 요약 바 */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white px-4 py-3 rounded-xl border border-slate-200 shadow-2xs">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 bg-white px-3 sm:px-4 py-2.5 sm:py-3 rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
         <div className="flex items-center gap-2">
           <span className="text-xs font-bold text-slate-800">
             검색 결과: <span className="text-blue-600 font-extrabold">{sortedFiltered.length}</span>건
@@ -627,46 +627,46 @@ export const PropertyList: React.FC<PropertyListProps> = ({
           </span>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full sm:w-auto">
           {/* View Mode Toggle: [🔲 분할 뷰] [🗺️ 지도 뷰] [📋 카드 뷰] */}
-          <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-xs">
+          <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-xs shrink-0">
             <button
               type="button"
               onClick={() => setViewMode('SPLIT')}
               title="목록 + 지도 분할 뷰"
-              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-md font-bold transition-all ${
+              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-md font-bold transition-all whitespace-nowrap ${
                 viewMode === 'SPLIT'
                   ? 'bg-white text-blue-600 shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <Columns className="w-3.5 h-3.5" />
+              <Columns className="w-3.5 h-3.5 shrink-0" />
               <span className="hidden md:inline">분할 뷰</span>
             </button>
             <button
               type="button"
               onClick={() => setViewMode('MAP')}
               title="지도 전체 뷰"
-              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-md font-bold transition-all ${
+              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-md font-bold transition-all whitespace-nowrap ${
                 viewMode === 'MAP'
                   ? 'bg-white text-blue-600 shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <MapIcon className="w-3.5 h-3.5" />
+              <MapIcon className="w-3.5 h-3.5 shrink-0" />
               <span>지도 뷰</span>
             </button>
             <button
               type="button"
               onClick={() => setViewMode('GRID')}
               title="카드 그리드 뷰"
-              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-md font-bold transition-all ${
+              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-md font-bold transition-all whitespace-nowrap ${
                 viewMode === 'GRID'
                   ? 'bg-white text-blue-600 shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <LayoutGrid className="w-3.5 h-3.5" />
+              <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
               <span>카드 뷰</span>
             </button>
           </div>
@@ -677,7 +677,7 @@ export const PropertyList: React.FC<PropertyListProps> = ({
               type="button"
               onClick={() => handleToggleSelectAll(sortedFiltered)}
               title={selectedPropertyIds.size === sortedFiltered.length ? '선택 전체 해제' : '현재 목록 전체 선택'}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold rounded-lg border transition-all cursor-pointer shrink-0 ${
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold rounded-lg border transition-all cursor-pointer shrink-0 whitespace-nowrap ${
                 selectedPropertyIds.size === sortedFiltered.length && sortedFiltered.length > 0
                   ? 'bg-purple-100 text-purple-900 border-purple-400'
                   : 'bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100'
@@ -705,9 +705,9 @@ export const PropertyList: React.FC<PropertyListProps> = ({
               setIsBatchAssignModalOpen(true);
             }}
             title="전체 또는 선택 매물에 담당 권한자(관리 주체 및 추가 권한자)를 일괄 추가/지정합니다 (기존 데이터 100% 보존)"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-black text-purple-700 bg-purple-50 hover:bg-purple-600 hover:text-white border border-purple-300 rounded-lg shadow-2xs transition-all active:scale-95 cursor-pointer shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-black text-purple-700 bg-purple-50 hover:bg-purple-600 hover:text-white border border-purple-300 rounded-lg shadow-2xs transition-all active:scale-95 cursor-pointer shrink-0 whitespace-nowrap"
           >
-            <Users className="w-3.5 h-3.5" />
+            <Users className="w-3.5 h-3.5 shrink-0" />
             <span>👥 담당 권한자 일괄 추가</span>
             {selectedPropertyIds.size > 0 && (
               <span className="px-1.5 py-0.2 rounded-full bg-purple-600 text-white text-[10px] font-black">
@@ -720,17 +720,17 @@ export const PropertyList: React.FC<PropertyListProps> = ({
             type="button"
             onClick={() => exportPropertiesToExcel(sortedFiltered)}
             title="현재 검색된 매물 목록을 엑셀(.xlsx) 파일로 다운로드합니다"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-600 hover:text-white border border-emerald-300 rounded-lg shadow-2xs transition-all active:scale-95 cursor-pointer shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-600 hover:text-white border border-emerald-300 rounded-lg shadow-2xs transition-all active:scale-95 cursor-pointer shrink-0 whitespace-nowrap"
           >
-            <FileSpreadsheet className="w-3.5 h-3.5" />
+            <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" />
             <span>엑셀 다운로드</span>
           </button>
 
           <button
             onClick={onOpenNewProperty}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-sm shadow-blue-500/20 shrink-0"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-sm shadow-blue-500/20 shrink-0 whitespace-nowrap"
           >
-            <PlusCircle className="w-3.5 h-3.5" />
+            <PlusCircle className="w-3.5 h-3.5 shrink-0" />
             <span>새 매물 등록</span>
           </button>
         </div>
@@ -752,7 +752,7 @@ export const PropertyList: React.FC<PropertyListProps> = ({
       {viewMode === 'SPLIT' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
           {/* Left Column: Property Cards with Photo Thumbnails */}
-          <div className="lg:col-span-6 space-y-3 max-h-[680px] overflow-y-auto pr-1">
+          <div className="lg:col-span-6 space-y-3 lg:max-h-[680px] lg:overflow-y-auto lg:pr-1">
             {sortedFiltered.length > 0 ? (
               sortedFiltered.map((property) => {
                 const statusInfo = STATUS_LABELS[property.status] || { label: property.status, color: 'bg-slate-100 text-slate-800' };
@@ -768,7 +768,7 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                       setHighlightedPropertyId(property.id);
                       onSelectProperty(property);
                     }}
-                    className={`rounded-xl border p-3.5 transition-all cursor-pointer relative overflow-hidden ${
+                    className={`rounded-xl border p-3 sm:p-3.5 transition-all cursor-pointer relative overflow-hidden ${
                       isContracted
                         ? 'bg-rose-50/20 border-rose-200 hover:border-rose-400 hover:shadow-xs'
                         : isSelected
@@ -776,9 +776,11 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                         : 'bg-white border-slate-200 hover:border-blue-300 hover:shadow-xs'
                     }`}
                   >
-                    <div className="flex gap-3">
+                    <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-3">
                       {/* Photo Thumbnail */}
-                      <div className="relative w-24 h-24 rounded-lg overflow-hidden bg-slate-100 shrink-0 border border-slate-200 flex items-center justify-center">
+                      <div className={`relative rounded-lg overflow-hidden bg-slate-100 shrink-0 border border-slate-200 flex items-center justify-center ${
+                        hasImages ? 'w-full h-40 sm:w-24 sm:h-24' : 'w-full h-14 sm:w-24 sm:h-24'
+                      }`}>
                         <input
                           type="checkbox"
                           checked={selectedPropertyIds.has(property.id)}
@@ -807,9 +809,9 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                             </button>
                           </>
                         ) : (
-                          <div className="flex flex-col items-center justify-center text-slate-400">
-                            <ImageIcon className="w-6 h-6 stroke-[1.5]" />
-                            <span className="text-[10px] mt-0.5 font-medium">사진없음</span>
+                          <div className="flex flex-row sm:flex-col items-center justify-center gap-1.5 sm:gap-0 text-slate-400">
+                            <ImageIcon className="w-5 h-5 sm:w-6 sm:h-6 stroke-[1.5]" />
+                            <span className="text-[11px] sm:text-[10px] sm:mt-0.5 font-medium">사진없음</span>
                           </div>
                         )}
 
@@ -827,8 +829,8 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                       <div className="flex-1 min-w-0 flex flex-col justify-between">
                         <div>
                           {/* 1행: 접수일자 + 매물구분 + 거래유형 (좌측) / 공용면적 + 전용면적 (우측 원래 가격 자리) */}
-                          <div className="flex items-center justify-between gap-2 mb-1">
-                            <div className="flex items-center gap-1.5 flex-wrap">
+                          <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 mb-1">
+                            <div className="flex items-center gap-1.5 flex-wrap min-w-0">
                               {/* 1행: 접수일자 + 광고진행(요약 대체) + 전부요약 + 사진 ... */}
                               {property.receiptDate && (
                                 <span className="px-1.5 py-0.5 text-[10px] font-mono font-bold rounded-md bg-slate-100 text-slate-700 border border-slate-200 shrink-0">
@@ -886,7 +888,7 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                               const areaInfo = getPropertyAreaDisplay(property);
                               if (!areaInfo.hasData) return null;
                               return (
-                                <span className="text-xs sm:text-[13px] font-extrabold text-slate-700 shrink-0 truncate bg-slate-50 px-2 py-0.5 rounded-md border border-slate-200">
+                                <span className="text-[11px] sm:text-[13px] font-extrabold text-slate-700 bg-slate-50 px-2 py-0.5 rounded-md border border-slate-200 max-w-full whitespace-normal break-words sm:whitespace-nowrap sm:shrink-0">
                                   📐 {areaInfo.displayText}
                                 </span>
                               );
@@ -899,7 +901,7 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                           {/* 2행: 소재지/매물명 (좌측) + 매매가/보증금/월세 (한칸 밑으로 내림) & 관리비 (우측) */}
                           <div className="flex items-start justify-between gap-2 flex-wrap mt-0.5 mb-1">
                             <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-                              <h4 className={`font-black text-xs sm:text-sm line-clamp-1 ${
+                              <h4 className={`font-black text-xs sm:text-sm line-clamp-2 sm:line-clamp-1 break-words ${
                                 isContracted ? 'text-slate-800' : 'text-slate-900'
                               }`}>
                                 {getPropertyDisplayName(property)}
@@ -912,8 +914,8 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                             </div>
 
                             {/* 우측: 매매가/보증금/월세 & 관리비 + 2번째 첨부한 파일(면적) 밑 고객/소유자 연락처 */}
-                            <div className="flex flex-col items-end shrink-0 ml-auto">
-                              <div className="flex items-center gap-1.5">
+                            <div className="flex flex-col items-start sm:items-end w-full sm:w-auto sm:shrink-0 sm:ml-auto mt-1 sm:mt-0">
+                              <div className="flex items-center gap-1.5 flex-wrap">
                                 <span className="text-sm font-black text-blue-900">
                                   {getPriceDisplay(property)}
                                 </span>
@@ -937,7 +939,7 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                             <div className="flex items-center gap-1.5 flex-wrap text-[11px] text-slate-600">
                               <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
                               <span
-                                className="font-medium text-slate-700 truncate cursor-pointer hover:text-blue-600 transition-colors"
+                                className="font-medium text-slate-700 break-words sm:truncate min-w-0 cursor-pointer hover:text-blue-600 transition-colors"
                                 title="클릭 시 도로명 주소 복사"
                                 onClick={(e) => {
                                   const road = (property.roadAddress || property.address || '') + (property.detailAddress ? ` ${property.detailAddress}` : '');
@@ -976,9 +978,9 @@ export const PropertyList: React.FC<PropertyListProps> = ({
 
                             {/* 지번 주소 (클릭 및 복사 버튼) */}
                             {property.jibunAddress && (
-                              <div className="flex items-center gap-1.5 flex-wrap text-[10px] text-amber-800 pl-4">
+                              <div className="flex items-center gap-1.5 flex-wrap text-[10px] text-amber-800 pl-0 sm:pl-4">
                                 <span
-                                  className="font-medium truncate cursor-pointer hover:text-amber-900 transition-colors"
+                                  className="font-medium break-words sm:truncate min-w-0 cursor-pointer hover:text-amber-900 transition-colors"
                                   title="클릭 시 지번 주소 복사"
                                   onClick={(e) => {
                                     const jibun = property.jibunAddress + (property.detailAddress ? ` ${property.detailAddress}` : '');
@@ -1068,8 +1070,8 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                           )}
                         </div>
 
-                        <div className="mt-2 pt-1.5 border-t border-slate-100 flex items-center justify-between text-xs">
-                          <div className="flex items-center gap-1.5">
+                        <div className="mt-2 pt-1.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <div className="flex items-center gap-1.5 flex-wrap min-w-0">
                             <span className="text-slate-400 font-mono text-[11px]">
                               #{property.propertyNumber}
                             </span>
@@ -1094,7 +1096,7 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                               </span>
                             )}
                           </div>
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap ml-auto">
                             {/* 카드에서 바로 판매완료/진행중 원클릭 상태 전환 버튼 */}
                             {canEditItem(currentUser, property) && onPropertyUpdated && (
                               !isContracted ? (
@@ -1332,14 +1334,14 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                       </div>
 
                       {/* Card Content */}
-                      <div className="p-4">
-                        <div className="flex items-center justify-between text-xs text-slate-400 mb-1">
+                      <div className="p-3.5 sm:p-4">
+                        <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs text-slate-400 mb-1">
                           <span className="font-mono">#{property.propertyNumber}</span>
                           {(() => {
                             const areaInfo = getPropertyAreaDisplay(property);
                             if (areaInfo.hasData) {
                               return (
-                                <span className="font-extrabold text-slate-700 bg-slate-50 px-1.5 py-0.5 rounded border border-slate-200">
+                                <span className="font-extrabold text-slate-700 bg-slate-50 px-1.5 py-0.5 rounded border border-slate-200 text-[11px] break-words max-w-full">
                                   📐 {areaInfo.displayText}
                                 </span>
                               );
@@ -1358,7 +1360,7 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                         {renderAdChannelsBadge(property)}
 
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <h4 className="font-extrabold text-slate-900 group-hover:text-blue-600 transition-colors text-sm line-clamp-1">
+                          <h4 className="font-extrabold text-slate-900 group-hover:text-blue-600 transition-colors text-sm line-clamp-2 sm:line-clamp-1 break-words">
                             {getPropertyDisplayName(property)}
                           </h4>
                           {isContracted && (
@@ -1373,7 +1375,7 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                           <div className="flex items-center gap-1.5 flex-wrap text-xs text-slate-600">
                             <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                             <span
-                              className="truncate cursor-pointer hover:text-blue-600 transition-colors font-medium"
+                              className="break-words sm:truncate min-w-0 cursor-pointer hover:text-blue-600 transition-colors font-medium"
                               title="클릭 시 도로명 주소 복사"
                               onClick={(e) => {
                                 const road = (property.roadAddress || property.address || '') + (property.detailAddress ? ` ${property.detailAddress}` : '');
@@ -1412,9 +1414,9 @@ export const PropertyList: React.FC<PropertyListProps> = ({
 
                           {/* 지번 주소 (클릭 및 복사 버튼) */}
                           {property.jibunAddress && (
-                            <div className="flex items-center gap-1.5 flex-wrap text-[11px] text-amber-800 pl-4">
+                            <div className="flex items-center gap-1.5 flex-wrap text-[11px] text-amber-800 pl-0 sm:pl-4">
                               <span
-                                className="truncate cursor-pointer hover:text-amber-900 transition-colors font-medium"
+                                className="break-words sm:truncate min-w-0 cursor-pointer hover:text-amber-900 transition-colors font-medium"
                                 title="클릭 시 지번 주소 복사"
                                 onClick={(e) => {
                                   const jibun = property.jibunAddress + (property.detailAddress ? ` ${property.detailAddress}` : '');
@@ -1584,10 +1586,10 @@ export const PropertyList: React.FC<PropertyListProps> = ({
 
                     {/* Bottom Action Row: [📞 전화] [💬 문자] [🟡 카톡 공유] */}
                     <div 
-                      className="p-4 pt-0 flex items-center justify-between gap-1.5"
+                      className="p-3.5 sm:p-4 pt-0 flex flex-wrap items-center justify-between gap-2"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <div className="flex items-center gap-1">
+                      <div className="flex items-center gap-1 flex-wrap">
                         {property.customer?.phone && (
                           <a
                             href={`tel:${property.customer.phone}`}
