@@ -312,13 +312,15 @@ const DashboardContent: React.FC = () => {
           const serverAddrMap = new Map<string, string>();
           pData.forEach((p: any) => {
             const addr = (p.address || p.roadAddress || '').trim().replace(/\s+/g, ' ');
-            if (addr) serverAddrMap.set(addr, p.id || p.propertyNumber);
+            const detail = (p.detailAddress || '').trim().replace(/\s+/g, '');
+            if (addr) serverAddrMap.set(`${addr}::${detail}`, p.id || p.propertyNumber);
           });
 
           const unsyncedProps = localCustomProps.filter((p) => {
             if (serverPropKeys.has(p.id) || serverPropKeys.has(p.propertyNumber)) return false;
             const addr = (p.address || p.roadAddress || '').trim().replace(/\s+/g, ' ');
-            if (addr && serverAddrMap.has(addr)) return false;
+            const detail = (p.detailAddress || '').trim().replace(/\s+/g, '');
+            if (addr && serverAddrMap.has(`${addr}::${detail}`)) return false;
             return true;
           });
 

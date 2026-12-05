@@ -139,14 +139,16 @@ export function setCustomProperties(list: PropertyItem[]): void {
     const serverAddrMap = new Map<string, string>();
     list.forEach((p) => {
       const addr = (p.address || p.roadAddress || '').trim().replace(/\s+/g, ' ');
-      if (addr) serverAddrMap.set(addr, p.id || p.propertyNumber);
+      const detail = (p.detailAddress || '').trim().replace(/\s+/g, '');
+      if (addr) serverAddrMap.set(`${addr}::${detail}`, p.id || p.propertyNumber);
     });
 
-    // 로컬에만 존재하는 미동기화 매물 추출 (동일 주소 매물 중복 방지)
+    // 로컬에만 존재하는 미동기화 매물 추출 (동일 주소+상세주소 매물 중복 방지)
     const localOnly = localList.filter((p) => {
       if (serverKeys.has(p.id) || serverKeys.has(p.propertyNumber)) return false;
       const addr = (p.address || p.roadAddress || '').trim().replace(/\s+/g, ' ');
-      if (addr && serverAddrMap.has(addr)) return false;
+      const detail = (p.detailAddress || '').trim().replace(/\s+/g, '');
+      if (addr && serverAddrMap.has(`${addr}::${detail}`)) return false;
       return true;
     });
 

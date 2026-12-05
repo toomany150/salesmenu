@@ -811,6 +811,7 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
   // 상세주소 입력 변경 핸들러 (아파트 110동2906호 정밀 파싱 지원)
   const handleDetailAddressChange = (val: string) => {
     setDetailAddress(val);
+    setDuplicateCheckStatus('IDLE');
 
     // 아파트인 경우 110동 2906호 / 110동2906호 / 동 / 호수 자동 추출 반영
     if (propertyType === 'APARTMENT') {
@@ -1271,16 +1272,32 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
   };
 
   /**
-   * 동일 매물번호 또는 동일 주소 중복 매물 탐색
+   * 상세주소(동/호수/층) 비교용 정규화
+   * - 같은 아파트/건물이라도 동·호수·층이 다르면 별개 매물로 정확히 구분
+   */
+  const normalizeDetailForCompare = (val?: string | null) => {
+    if (!val) return '';
+    return val
+      .replace(/\s+/g, '')
+      .replace(/^지상(?=\d)/, '')
+      .replace(/^동(?=\d)/, '')
+      .toLowerCase()
+      .trim();
+  };
+
+  /**
+   * 동일 매물번호 또는 동일 주소(동·호수·층 포함) 중복 매물 탐색
    * - 한 지번에 도로명이 다른 건물이 여러 채 있는 경우:
-   *   양쪽 모두 도로명 주소가 있으면 도로명 주소가 완전히 일치할 때만 동일 주소로 판단 (도로명이 다르면 중복 아님)
+   *   양쪽 모두 도로명 주소가 있으면 도로명 주소가 완전히 일치할 때만 동일 건물로 판단
+   * - 같은 아파트/건물(도로명·지번 동일)이라도 동·호수·층(상세주소)이 다르면 다른 매물이므로 중복 아님!
    * - 도로명/지번 비교 시 부분 포함(includes)으로 인한 오탐(예: 사상로 519 vs 사상로 519-1 / 사상로 519번길) 원천 차단
    */
   const findDuplicateProperty = (
     targetNum: string,
     targetRoadAddr: string,
     targetJibunAddr: string,
-    targetFallbackAddr: string
+    targetFallbackAddr: string,
+    targetDetailAddr: string
   ) => {
     const cleanNum = targetNum.trim().toLowerCase();
     const cleanTargetRoad = normalizeAddrForCompare(targetRoadAddr);
@@ -1288,6 +1305,19 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
     const cleanTargetFallback = normalizeAddrForCompare(targetFallbackAddr);
     const isRoadLike = (s: string) => /[로길]\d/.test(s);
     const effectiveTargetRoad = cleanTargetRoad || (isRoadLike(cleanTargetFallback) ? cleanTargetFallback : '');
+
+    // 현재 입력 중인 매물의 상세주소(동/호수/층)
+    const fallbackTargetDetail =
+      propertyType === 'APARTMENT'
+        ? `${apartmentData?.buildingNo || ''}${apartmentData?.unitNo || ''}`
+        : propertyType === 'STORE'
+          ? (storeData?.currentFloor || '')
+          : propertyType === 'OFFICE'
+            ? (officeData?.currentFloor || '')
+            : propertyType === 'HOUSE'
+              ? (houseData?.currentFloor || '')
+              : '';
+    const cleanTargetDetail = normalizeDetailForCompare(targetDetailAddr || fallbackTargetDetail);
 
     const allProps = properties && properties.length > 0 ? properties : getCustomProperties();
 
@@ -1305,20 +1335,44 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
 
       const numMatches = Boolean(cleanNum && pNum && cleanNum === pNum);
 
-      let addrMatches = false;
+      let baseAddrMatches = false;
       if (effectiveTargetRoad && effectivePRoad) {
-        // 양쪽 모두 도로명 주소가 있는 경우: 도로명 주소가 정확히 일치할 때만 중복으로 판단
+        // 양쪽 모두 도로명 주소가 있는 경우: 도로명 주소가 정확히 일치할 때만 동일 건물로 판단
         // (지번이 같더라도 도로명이 다르면 다른 건물이므로 중복 메시지 미표시)
-        addrMatches = effectiveTargetRoad.length >= 5 && effectiveTargetRoad === effectivePRoad;
+        baseAddrMatches = effectiveTargetRoad.length >= 5 && effectiveTargetRoad === effectivePRoad;
       } else {
         // 한쪽 이상 도로명 주소가 없는 경우(토지 등): 지번/대표주소 정확 일치로 비교
         const targetCompare = cleanTargetJibun || cleanTargetFallback;
         const pCompare = pJibun || pAddr;
-        addrMatches = Boolean(
+        baseAddrMatches = Boolean(
           (cleanTargetJibun && cleanTargetJibun.length >= 5 && pJibun && cleanTargetJibun === pJibun) ||
           (targetCompare && targetCompare.length >= 5 && pCompare && targetCompare === pCompare) ||
           (cleanTargetFallback && cleanTargetFallback.length >= 5 && pAddr && cleanTargetFallback === pAddr)
         );
+      }
+
+      // 기본 주소(건물/단지)가 같더라도 동·호수·층(상세주소)이 다르면 다른 매물!
+      let addrMatches = false;
+      if (baseAddrMatches) {
+        const fallbackPDetail =
+          p.propertyType === 'APARTMENT'
+            ? `${p.apartmentDetail?.buildingNo || ''}${p.apartmentDetail?.unitNo || ''}`
+            : p.propertyType === 'STORE'
+              ? (p.storeDetail?.currentFloor || '')
+              : p.propertyType === 'OFFICE'
+                ? (p.officeDetail?.currentFloor || '')
+                : p.propertyType === 'HOUSE'
+                  ? (p.houseDetail?.currentFloor || '')
+                  : '';
+        const cleanPDetail = normalizeDetailForCompare(p.detailAddress || fallbackPDetail);
+
+        if (cleanTargetDetail || cleanPDetail) {
+          // 둘 중 하나라도 동·호수·층이 있으면, 상세주소까지 정확히 일치할 때만 중복으로 판단
+          addrMatches = Boolean(cleanTargetDetail && cleanPDetail && cleanTargetDetail === cleanPDetail);
+        } else {
+          // 둘 다 상세주소가 없는 경우(토지, 단독건물 전체 등)만 기본 주소 일치로 중복 판단
+          addrMatches = true;
+        }
       }
 
       if (numMatches || addrMatches) {
@@ -1329,13 +1383,14 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
   };
 
   /**
-   * 중복 매물 확인 핸들러 (동일 매물번호 / 주소 동일 알림 및 계속 진행 확인)
+   * 중복 매물 확인 핸들러 (동일 매물번호 / 주소+동호수 동일 알림 및 계속 진행 확인)
    */
   const handleCheckDuplicate = (showAlertIfAvailable = true): boolean => {
     const finalPropNumber = propertyNumber.trim();
     const finalRoad = roadAddress.trim();
     const finalJibun = jibunAddress.trim();
     const finalAddress = finalRoad || finalJibun || address.trim();
+    const finalDetail = detailAddress.trim();
 
     if (!finalPropNumber && !finalAddress) {
       if (showAlertIfAvailable) {
@@ -1344,23 +1399,25 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
       return true;
     }
 
-    const dup = findDuplicateProperty(finalPropNumber, finalRoad, finalJibun, finalAddress);
+    const dup = findDuplicateProperty(finalPropNumber, finalRoad, finalJibun, finalAddress, finalDetail);
     if (dup) {
       const reasonText = dup.numMatches && dup.addrMatches
-        ? '동일 매물번호 및 주소 동일'
+        ? '동일 매물번호 및 주소(동/호수) 동일'
         : dup.numMatches
           ? '동일 매물번호'
-          : '주소 동일';
+          : '주소(동/호수) 동일';
 
       const propPriceText = dup.property.price 
         ? `${dup.property.price}만원` 
         : (dup.property.deposit || dup.property.monthlyRent ? `${dup.property.deposit || 0}/${dup.property.monthlyRent || 0}만원` : '');
 
+      const dupFullAddr = `${dup.property.address || dup.property.roadAddress || '(주소 미입력)'}${dup.property.detailAddress ? ` ${dup.property.detailAddress}` : ''}`;
+
       const confirmMessage = 
         `기존 매물 입니다.\n\n` +
         `• 확인 사유: ${reasonText}\n` +
         `• 기존 매물번호: ${dup.property.propertyNumber}\n` +
-        `• 기존 소재지: ${dup.property.address || dup.property.roadAddress || '(주소 미입력)'}\n` +
+        `• 기존 소재지: ${dupFullAddr}\n` +
         `• 기존 거래형태: ${dup.property.transactionType || ''} ${propPriceText}\n\n` +
         `계속 진행하시겠습니까?`;
 
