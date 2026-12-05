@@ -175,6 +175,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { 
       name, 
+      gender,
       carrier, 
       phone, 
       type, 
@@ -287,6 +288,7 @@ export async function POST(request: NextRequest) {
         where: { id: existingCustomer.id },
         data: {
           name: cleanName,
+          gender: gender !== undefined ? (gender ? String(gender).trim() : null) : undefined,
           carrier: finalCarrier !== undefined ? finalCarrier : undefined,
           phone: (cleanPhone && cleanPhone !== '010-0000-0000') ? cleanPhone : existingCustomer.phone,
           type: type || undefined,
@@ -379,6 +381,7 @@ export async function POST(request: NextRequest) {
       customer = await prisma.customer.create({
         data: {
           name: cleanName,
+          gender: gender ? String(gender).trim() : null,
           carrier: finalCarrier,
           phone: cleanPhone,
           type,
@@ -497,6 +500,7 @@ export async function PUT(request: NextRequest) {
     const { 
       id, 
       name, 
+      gender,
       carrier, 
       phone, 
       type, 
@@ -610,6 +614,7 @@ export async function PUT(request: NextRequest) {
       where: { id: targetId },
       data: {
         name: name || undefined,
+        gender: gender !== undefined ? (gender ? String(gender).trim() : null) : undefined,
         carrier: carrier !== undefined ? carrier : undefined,
         phone: phone || undefined,
         type: type || undefined,
@@ -812,6 +817,7 @@ export async function DELETE(request: NextRequest) {
           where: { customerId: cust.id },
           data: {
             ownerName: cust.name,
+            ownerGender: (cust as any).gender || null,
             ownerPhone: cust.phone,
             ownerCarrier: cust.carrier,
             ownerSameAsCustomer: true,
@@ -822,6 +828,7 @@ export async function DELETE(request: NextRequest) {
           where: { ownerCustomerId: cust.id },
           data: {
             ownerName: cust.name,
+            ownerGender: (cust as any).gender || null,
             ownerPhone: cust.phone,
             ownerCarrier: cust.carrier,
           },

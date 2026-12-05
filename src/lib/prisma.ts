@@ -218,6 +218,7 @@ export async function ensureDatabaseSchema(force = false): Promise<void> {
         if (!existingCustCols.has('isPinned')) await prisma.$executeRawUnsafe(`ALTER TABLE "Customer" ADD COLUMN "isPinned" BOOLEAN DEFAULT false;`);
         if (!existingCustCols.has('receiptDate')) await prisma.$executeRawUnsafe(`ALTER TABLE "Customer" ADD COLUMN "receiptDate" DATETIME DEFAULT CURRENT_TIMESTAMP;`);
         if (!existingCustCols.has('inflowPath')) await prisma.$executeRawUnsafe(`ALTER TABLE "Customer" ADD COLUMN "inflowPath" TEXT;`);
+        if (!existingCustCols.has('gender')) await prisma.$executeRawUnsafe(`ALTER TABLE "Customer" ADD COLUMN "gender" TEXT;`);
       } catch (colErr) {}
 
       try {
@@ -235,6 +236,7 @@ export async function ensureDatabaseSchema(force = false): Promise<void> {
         if (!existingPropCols.has('ownerSameAsCustomer')) await prisma.$executeRawUnsafe(`ALTER TABLE "Property" ADD COLUMN "ownerSameAsCustomer" BOOLEAN DEFAULT 1;`);
         if (!existingPropCols.has('ownerCustomerId')) await prisma.$executeRawUnsafe(`ALTER TABLE "Property" ADD COLUMN "ownerCustomerId" TEXT;`);
         if (!existingPropCols.has('ownerName')) await prisma.$executeRawUnsafe(`ALTER TABLE "Property" ADD COLUMN "ownerName" TEXT;`);
+        if (!existingPropCols.has('ownerGender')) await prisma.$executeRawUnsafe(`ALTER TABLE "Property" ADD COLUMN "ownerGender" TEXT;`);
         if (!existingPropCols.has('ownerPhone')) await prisma.$executeRawUnsafe(`ALTER TABLE "Property" ADD COLUMN "ownerPhone" TEXT;`);
         if (!existingPropCols.has('ownerCarrier')) await prisma.$executeRawUnsafe(`ALTER TABLE "Property" ADD COLUMN "ownerCarrier" TEXT;`);
         if (!existingPropCols.has('advertisingPlatforms')) await prisma.$executeRawUnsafe(`ALTER TABLE "Property" ADD COLUMN "advertisingPlatforms" TEXT;`);
@@ -245,8 +247,10 @@ export async function ensureDatabaseSchema(force = false): Promise<void> {
         await prisma.$executeRawUnsafe(`ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "ownerSameAsCustomer" BOOLEAN DEFAULT true;`).catch(() => {});
         await prisma.$executeRawUnsafe(`ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "ownerCustomerId" TEXT;`).catch(() => {});
         await prisma.$executeRawUnsafe(`ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "ownerName" TEXT;`).catch(() => {});
+        await prisma.$executeRawUnsafe(`ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "ownerGender" TEXT;`).catch(() => {});
         await prisma.$executeRawUnsafe(`ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "ownerPhone" TEXT;`).catch(() => {});
         await prisma.$executeRawUnsafe(`ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "ownerCarrier" TEXT;`).catch(() => {});
+        await prisma.$executeRawUnsafe(`ALTER TABLE "Customer" ADD COLUMN IF NOT EXISTS "gender" TEXT;`).catch(() => {});
         await prisma.$executeRawUnsafe(`ALTER TABLE "ApartmentDetail" ADD COLUMN IF NOT EXISTS "pyeongType" TEXT;`).catch(() => {});
       } catch (pgColErr) {}
 
@@ -295,6 +299,7 @@ export async function ensureDatabaseSchema(force = false): Promise<void> {
         `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "canAccessAllData" BOOLEAN DEFAULT false;`,
         `ALTER TABLE "Customer" ADD COLUMN IF NOT EXISTS "isPinned" BOOLEAN DEFAULT false;`,
         `ALTER TABLE "Customer" ADD COLUMN IF NOT EXISTS "inflowPath" TEXT;`,
+        `ALTER TABLE "Customer" ADD COLUMN IF NOT EXISTS "gender" TEXT;`,
         `ALTER TABLE "CustomerDemand" ADD COLUMN IF NOT EXISTS "residenceType" TEXT;`,
         `ALTER TABLE "CustomerDemand" ADD COLUMN IF NOT EXISTS "moveOutPlanDate" TEXT;`,
         `ALTER TABLE "CustomerDemand" ADD COLUMN IF NOT EXISTS "jeonseContractPeriod" TEXT;`,
@@ -315,6 +320,7 @@ export async function ensureDatabaseSchema(force = false): Promise<void> {
         `ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "ownerSameAsCustomer" BOOLEAN DEFAULT true;`,
         `ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "ownerCustomerId" TEXT;`,
         `ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "ownerName" TEXT;`,
+        `ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "ownerGender" TEXT;`,
         `ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "ownerPhone" TEXT;`,
         `ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "ownerCarrier" TEXT;`,
         `ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "inflowPath" TEXT;`,

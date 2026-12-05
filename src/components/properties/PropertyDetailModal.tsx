@@ -171,10 +171,13 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
     if (!property) return;
     setIsSavingAssign(true);
     try {
+      // [사진 유실 방지]: 담당 권한자만 부분 업데이트 전송 (images 덮어쓰기 원천 차단)
       const payload = {
-        ...property,
+        id: property.id,
+        propertyNumber: property.propertyNumber,
         managerName: selectedManager,
         assignedAgents: selectedAssigned,
+        currentUser,
       };
       const res = await fetch('/api/properties', {
         method: 'PUT',
@@ -1669,6 +1672,15 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
                     <span className="text-xs font-bold text-slate-900">
                       {canViewContact ? property.customer.name : '*** (비공개)'}
                     </span>
+                    {canViewContact && property.customer.gender && (
+                      <span className={`text-[10px] font-extrabold px-1.5 py-0.2 rounded-sm ${
+                        property.customer.gender === '여'
+                          ? 'bg-rose-100 text-rose-700'
+                          : 'bg-blue-100 text-blue-700'
+                      }`}>
+                        {property.customer.gender}
+                      </span>
+                    )}
                     {canViewContact && property.customer.carrier && (
                       <span className="text-[11px] px-1.5 py-0.2 bg-slate-200 text-slate-700 rounded-sm">
                         {property.customer.carrier}
@@ -1746,6 +1758,15 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
                     <span className="text-xs font-bold text-slate-900">
                       {canViewContact ? (property.ownerName || property.ownerCustomer?.name || '소유자') : '*** (비공개)'}
                     </span>
+                    {canViewContact && (property.ownerGender || property.ownerCustomer?.gender) && (
+                      <span className={`text-[10px] font-extrabold px-1.5 py-0.2 rounded-sm ${
+                        (property.ownerGender || property.ownerCustomer?.gender) === '여'
+                          ? 'bg-rose-100 text-rose-700'
+                          : 'bg-blue-100 text-blue-700'
+                      }`}>
+                        {property.ownerGender || property.ownerCustomer?.gender}
+                      </span>
+                    )}
                     {canViewContact && (property.ownerCarrier || property.ownerCustomer?.carrier) && (
                       <span className="text-[11px] px-1.5 py-0.2 bg-indigo-100 text-indigo-700 rounded-sm">
                         {property.ownerCarrier || property.ownerCustomer?.carrier}

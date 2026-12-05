@@ -11,10 +11,11 @@ import {
   Sparkles,
   FileSpreadsheet,
   Lock,
-  Layers
+  Layers,
+  Download
 } from 'lucide-react';
 import { PropertyItem, PROPERTY_TYPE_LABELS, getPropertyDisplayName } from '@/lib/types';
-import { generatePropertyTextSummary, generateFullPropertyDetailsSummary } from '@/lib/propertySummary';
+import { generatePropertyTextSummary, generateFullPropertyDetailsSummary, downloadNaverAdSummaryFile } from '@/lib/propertySummary';
 import { shareViaKakao, handleSmartSms } from '@/lib/kakao';
 
 export type SummaryViewMode = 'BRIEF' | 'FULL';
@@ -34,6 +35,7 @@ export const PropertyTextSummaryModal: React.FC<PropertyTextSummaryModalProps> =
   const [includeFullAddress, setIncludeFullAddress] = useState(true);
   const [includeBrokerInfo, setIncludeBrokerInfo] = useState(true);
   const [isCopied, setIsCopied] = useState(false);
+  const [isDownloaded, setIsDownloaded] = useState(false);
   const [customText, setCustomText] = useState<string | null>(null);
 
   // initialMode가 바뀔 때 모드 동기화
@@ -113,6 +115,16 @@ export const PropertyTextSummaryModal: React.FC<PropertyTextSummaryModalProps> =
 
   const handleResetText = () => {
     setCustomText(null);
+  };
+
+  const handleDownloadNaverAd = () => {
+    if (!property) return;
+    downloadNaverAdSummaryFile(property, currentText, {
+      includeFullAddress,
+      includeBrokerInfo,
+    });
+    setIsDownloaded(true);
+    setTimeout(() => setIsDownloaded(false), 2500);
   };
 
   return (
@@ -292,7 +304,30 @@ export const PropertyTextSummaryModal: React.FC<PropertyTextSummaryModalProps> =
             </button>
           </div>
 
-          <div className="flex items-center gap-2 w-full sm:w-auto">
+          <div className="flex items-center gap-2 w-full sm:w-auto flex-wrap">
+            {/* 전부요약 파일 다운로드 버튼 (파일명: 네이버광고용.txt) */}
+            <button
+              type="button"
+              onClick={handleDownloadNaverAd}
+              title="현재 전부요약 내용을 '네이버광고용.txt' 파일로 다운로드합니다"
+              className={`flex-1 sm:flex-initial py-2 px-3.5 rounded-xl font-black text-xs sm:text-sm shadow-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                isDownloaded
+                  ? 'bg-emerald-600 hover:bg-emerald-700 text-white ring-2 ring-emerald-300'
+                  : 'bg-emerald-600 hover:bg-emerald-700 text-white active:scale-95'
+              }`}
+            >
+              {isDownloaded ? (
+                <>
+                  <CheckCircle2 className="w-4 h-4 text-white" />
+                  <span>다운로드 완료! (네이버광고용.txt)</span>
+                </>
+              ) : (
+                <>
+                  <Download className="w-4 h-4" />
+                  <span>다운로드</span>
+                </>
+              )}
+            </button>
             {/* 텍스트 전체 복사 버튼 */}
             <button
               type="button"

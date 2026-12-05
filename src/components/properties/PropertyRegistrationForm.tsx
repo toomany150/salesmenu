@@ -138,6 +138,7 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
   const [customerMode, setCustomerMode] = useState<'DIRECT' | 'SELECT'>('DIRECT');
   const [customerId, setCustomerId] = useState<string>('');
   const [customerName, setCustomerName] = useState<string>('');
+  const [customerGender, setCustomerGender] = useState<string>('');
   const [customerPhone, setCustomerPhone] = useState<string>('');
   const [customerCarrier, setCustomerCarrier] = useState<string>('');
   const [inflowPathSelect, setInflowPathSelect] = useState<string>('선택안함');
@@ -150,6 +151,7 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
   const [ownerCustomerMode, setOwnerCustomerMode] = useState<'DIRECT' | 'SELECT'>('DIRECT');
   const [ownerCustomerId, setOwnerCustomerId] = useState<string>('');
   const [ownerName, setOwnerName] = useState<string>('');
+  const [ownerGender, setOwnerGender] = useState<string>('');
   const [ownerPhone, setOwnerPhone] = useState<string>('');
   const [ownerCarrier, setOwnerCarrier] = useState<string>('');
   const [ownerSearchQuery, setOwnerSearchQuery] = useState<string>('');
@@ -212,7 +214,28 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
         setJibunAddress(initialData.jibunAddress || '');
         setAddress(initialData.address || initialData.roadAddress || initialData.jibunAddress || '');
         setDetailAddress(initialData.detailAddress || '');
-        setImages(Array.isArray(initialData.images) ? initialData.images : []);
+        const initialImgs = Array.isArray(initialData.images) ? initialData.images : [];
+        setImages(initialImgs);
+        // [사진 유실 방지]: 캐시/목록에서 축약된 사진(예: 1장)만 넘어온 경우 서버에서 전체 사진을 자동 보강
+        if (initialData.id && ((initialData.photoCount || 0) > initialImgs.length || initialImgs.length === 1)) {
+          fetch(`/api/properties?id=${encodeURIComponent(initialData.id)}&fullPhotos=true`, {
+            headers: {
+              'x-user-role': currentUser?.role || 'ADMIN',
+              'x-user-id': currentUser?.id || '',
+              'x-user-name': encodeURIComponent(currentUser?.name || ''),
+              'x-user-can-access-all': currentUser?.canAccessAllData ? 'true' : 'false',
+            },
+            cache: 'no-store',
+          })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((data) => {
+              const item = Array.isArray(data) ? data[0] : data;
+              if (item && Array.isArray(item.images) && item.images.length > initialImgs.length) {
+                setImages(item.images);
+              }
+            })
+            .catch(() => {});
+        }
         setLatitude(initialData.latitude);
         setLongitude(initialData.longitude);
         setDirection(initialData.direction || '남향');
@@ -264,6 +287,7 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
         if (initialData.customer) {
           setCustomerId(initialData.customer.id);
           setCustomerName(initialData.customer.name || '');
+          setCustomerGender(initialData.customer.gender || '');
           setCustomerPhone(initialData.customer.phone || '');
           setCustomerCarrier(initialData.customer.carrier || '');
         } else if (initialData.customerId) {
@@ -271,20 +295,24 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
           const found = mergedCusts.find((c) => c.id === initialData.customerId);
           if (found) {
             setCustomerName(found.name || '');
+            setCustomerGender(found.gender || '');
             setCustomerPhone(found.phone || '');
             setCustomerCarrier(found.carrier || '');
           } else {
             setCustomerName(initialData.ownerName || '');
+            setCustomerGender(initialData.ownerGender || '');
             setCustomerPhone(initialData.ownerPhone || '');
             setCustomerCarrier(initialData.ownerCarrier || '');
           }
         } else {
           // 고객 연결이 끊겼더라도 매물에 백업 보존된 소유자/고객 정보로 100% 자동 복원
           const fallbackName = initialData.ownerName || (initialData as any).customerName || '';
+          const fallbackGender = initialData.ownerGender || (initialData as any).customerGender || '';
           const fallbackPhone = initialData.ownerPhone || (initialData as any).customerPhone || '';
           const fallbackCarrier = initialData.ownerCarrier || (initialData as any).customerCarrier || '';
           setCustomerId('');
           setCustomerName(fallbackName);
+          setCustomerGender(fallbackGender);
           setCustomerPhone(fallbackPhone);
           setCustomerCarrier(fallbackCarrier);
         }
@@ -310,6 +338,7 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
         setOwnerCustomerMode('DIRECT');
         setOwnerCustomerId(initialData.ownerCustomerId || '');
         setOwnerName(initialData.ownerName || '');
+        setOwnerGender(initialData.ownerGender || initialData.ownerCustomer?.gender || '');
         setOwnerPhone(initialData.ownerPhone || '');
         setOwnerCarrier(initialData.ownerCarrier || '');
         setOwnerSearchQuery('');
@@ -516,6 +545,7 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
         setCustomerMode('DIRECT');
         setCustomerId('');
         setCustomerName('');
+        setCustomerGender('');
         setCustomerPhone('');
         setCustomerCarrier('');
         setInflowPathSelect('선택안함');
@@ -525,6 +555,7 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
         setOwnerCustomerMode('DIRECT');
         setOwnerCustomerId('');
         setOwnerName('');
+        setOwnerGender('');
         setOwnerPhone('');
         setOwnerCarrier('');
         setOwnerSearchQuery('');
@@ -1213,11 +1244,50 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
   };
 
   /**
-   * 동일 매물번호 또는 동일 주소 중복 매물 탐색
+   * 주소 비교용 정규화 (공백 제거 및 시/도 표기 통일)
    */
-  const findDuplicateProperty = (targetNum: string, targetAddr: string) => {
+  const normalizeAddrForCompare = (val?: string | null) => {
+    if (!val) return '';
+    return val
+      .replace(/\s+/g, '')
+      .replace(/^서울특별시/, '서울')
+      .replace(/^부산광역시/, '부산')
+      .replace(/^대구광역시/, '대구')
+      .replace(/^인천광역시/, '인천')
+      .replace(/^광주광역시/, '광주')
+      .replace(/^대전광역시/, '대전')
+      .replace(/^울산광역시/, '울산')
+      .replace(/^세종특별자치시/, '세종')
+      .replace(/^경기도/, '경기')
+      .replace(/^강원특별자치도|^강원도/, '강원')
+      .replace(/^충청북도/, '충북')
+      .replace(/^충청남도/, '충남')
+      .replace(/^전북특별자치도|^전라북도/, '전북')
+      .replace(/^전라남도/, '전남')
+      .replace(/^경상북도/, '경북')
+      .replace(/^경상남도/, '경남')
+      .replace(/^제주특별자치도/, '제주')
+      .trim();
+  };
+
+  /**
+   * 동일 매물번호 또는 동일 주소 중복 매물 탐색
+   * - 한 지번에 도로명이 다른 건물이 여러 채 있는 경우:
+   *   양쪽 모두 도로명 주소가 있으면 도로명 주소가 완전히 일치할 때만 동일 주소로 판단 (도로명이 다르면 중복 아님)
+   * - 도로명/지번 비교 시 부분 포함(includes)으로 인한 오탐(예: 사상로 519 vs 사상로 519-1 / 사상로 519번길) 원천 차단
+   */
+  const findDuplicateProperty = (
+    targetNum: string,
+    targetRoadAddr: string,
+    targetJibunAddr: string,
+    targetFallbackAddr: string
+  ) => {
     const cleanNum = targetNum.trim().toLowerCase();
-    const cleanAddr = targetAddr.replace(/\s+/g, '').trim();
+    const cleanTargetRoad = normalizeAddrForCompare(targetRoadAddr);
+    const cleanTargetJibun = normalizeAddrForCompare(targetJibunAddr);
+    const cleanTargetFallback = normalizeAddrForCompare(targetFallbackAddr);
+    const isRoadLike = (s: string) => /[로길]\d/.test(s);
+    const effectiveTargetRoad = cleanTargetRoad || (isRoadLike(cleanTargetFallback) ? cleanTargetFallback : '');
 
     const allProps = properties && properties.length > 0 ? properties : getCustomProperties();
 
@@ -1228,18 +1298,28 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
       }
 
       const pNum = (p.propertyNumber || '').trim().toLowerCase();
-      const pAddr = (p.address || p.roadAddress || p.jibunAddress || '').replace(/\s+/g, '').trim();
-      const pRoad = (p.roadAddress || '').replace(/\s+/g, '').trim();
-      const pJibun = (p.jibunAddress || '').replace(/\s+/g, '').trim();
+      const pRoad = normalizeAddrForCompare(p.roadAddress);
+      const pJibun = normalizeAddrForCompare(p.jibunAddress);
+      const pAddr = normalizeAddrForCompare(p.address);
+      const effectivePRoad = pRoad || (isRoadLike(pAddr) ? pAddr : '');
 
       const numMatches = Boolean(cleanNum && pNum && cleanNum === pNum);
-      const addrMatches = Boolean(
-        cleanAddr && cleanAddr.length >= 5 && (
-          (pAddr && (cleanAddr === pAddr || (cleanAddr.length >= 8 && (cleanAddr.includes(pAddr) || pAddr.includes(cleanAddr))))) ||
-          (pRoad && (cleanAddr === pRoad || (cleanAddr.length >= 8 && (cleanAddr.includes(pRoad) || pRoad.includes(cleanAddr))))) ||
-          (pJibun && (cleanAddr === pJibun || (cleanAddr.length >= 8 && (cleanAddr.includes(pJibun) || pJibun.includes(cleanAddr)))))
-        )
-      );
+
+      let addrMatches = false;
+      if (effectiveTargetRoad && effectivePRoad) {
+        // 양쪽 모두 도로명 주소가 있는 경우: 도로명 주소가 정확히 일치할 때만 중복으로 판단
+        // (지번이 같더라도 도로명이 다르면 다른 건물이므로 중복 메시지 미표시)
+        addrMatches = effectiveTargetRoad.length >= 5 && effectiveTargetRoad === effectivePRoad;
+      } else {
+        // 한쪽 이상 도로명 주소가 없는 경우(토지 등): 지번/대표주소 정확 일치로 비교
+        const targetCompare = cleanTargetJibun || cleanTargetFallback;
+        const pCompare = pJibun || pAddr;
+        addrMatches = Boolean(
+          (cleanTargetJibun && cleanTargetJibun.length >= 5 && pJibun && cleanTargetJibun === pJibun) ||
+          (targetCompare && targetCompare.length >= 5 && pCompare && targetCompare === pCompare) ||
+          (cleanTargetFallback && cleanTargetFallback.length >= 5 && pAddr && cleanTargetFallback === pAddr)
+        );
+      }
 
       if (numMatches || addrMatches) {
         return { property: p, numMatches, addrMatches };
@@ -1253,7 +1333,9 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
    */
   const handleCheckDuplicate = (showAlertIfAvailable = true): boolean => {
     const finalPropNumber = propertyNumber.trim();
-    const finalAddress = roadAddress.trim() || jibunAddress.trim() || address.trim();
+    const finalRoad = roadAddress.trim();
+    const finalJibun = jibunAddress.trim();
+    const finalAddress = finalRoad || finalJibun || address.trim();
 
     if (!finalPropNumber && !finalAddress) {
       if (showAlertIfAvailable) {
@@ -1262,7 +1344,7 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
       return true;
     }
 
-    const dup = findDuplicateProperty(finalPropNumber, finalAddress);
+    const dup = findDuplicateProperty(finalPropNumber, finalRoad, finalJibun, finalAddress);
     if (dup) {
       const reasonText = dup.numMatches && dup.addrMatches
         ? '동일 매물번호 및 주소 동일'
@@ -1415,6 +1497,7 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
       const newCustomerItem: CustomerItem = {
         id: custId,
         name: trimmedCustomerName || '접수 의뢰고객',
+        gender: customerGender || undefined,
         phone: customerPhone.trim() || '010-0000-0000',
         carrier: (customerCarrier.trim() as MobileCarrier) || undefined,
         type: autoCustomerType,
@@ -1463,6 +1546,7 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
 
       customerInput = {
         name: newCustomerItem.name,
+        gender: customerGender || null,
         phone: newCustomerItem.phone,
         carrier: newCustomerItem.carrier,
         type: newCustomerItem.type,
@@ -1531,6 +1615,7 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
         const newOwnerItem: CustomerItem = {
           id: ownerCustId,
           name: trimmedOwnerName || '등기부 소유자',
+          gender: ownerGender || undefined,
           phone: ownerPhone.trim() || '010-0000-0000',
           carrier: (ownerCarrier.trim() as MobileCarrier) || undefined,
           type: transactionType === '매매' ? 'SELLER' : 'LESSOR',
@@ -1556,6 +1641,7 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
 
         ownerCustomerInput = {
           name: newOwnerItem.name,
+          gender: ownerGender || null,
           phone: newOwnerItem.phone,
           carrier: newOwnerItem.carrier,
           type: newOwnerItem.type,
@@ -1613,6 +1699,7 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
       ownerSameAsCustomer,
       ownerCustomerId: ownerSameAsCustomer ? undefined : finalOwnerCustomerId,
       ownerName: ownerSameAsCustomer ? undefined : (ownerName.trim() || finalOwnerCustomer?.name || undefined),
+      ownerGender: ownerSameAsCustomer ? undefined : (ownerGender || finalOwnerCustomer?.gender || undefined),
       ownerPhone: ownerSameAsCustomer ? undefined : (ownerPhone.trim() || finalOwnerCustomer?.phone || undefined),
       ownerCarrier: ownerSameAsCustomer ? undefined : (ownerCarrier.trim() || finalOwnerCustomer?.carrier || undefined),
       ownerCustomerInput: ownerSameAsCustomer ? undefined : ownerCustomerInput,
@@ -1732,6 +1819,7 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
       ownerSameAsCustomer,
       ownerCustomerId: payload.ownerCustomerId,
       ownerName: payload.ownerName,
+      ownerGender: payload.ownerGender,
       ownerPhone: payload.ownerPhone,
       ownerCarrier: payload.ownerCarrier,
       ownerCustomer: finalOwnerCustomer,
@@ -2006,8 +2094,8 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
 
                   {customerMode === 'DIRECT' ? (
                     <div className="p-3.5 bg-white rounded-xl border border-blue-200/80 shadow-2xs space-y-3">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
-                        <div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-12 gap-3">
+                        <div className="md:col-span-3">
                           <label className="block text-xs font-semibold text-slate-700 mb-1">
                             고객명 (성함)
                           </label>
@@ -2020,7 +2108,31 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
                           />
                         </div>
 
-                        <div>
+                        <div className="md:col-span-2">
+                          <label className="block text-xs font-semibold text-slate-700 mb-1">
+                            성별
+                          </label>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            {(['남', '여'] as const).map((g) => (
+                              <button
+                                key={g}
+                                type="button"
+                                onClick={() => setCustomerGender(customerGender === g ? '' : g)}
+                                className={`py-2 px-2 text-xs font-extrabold rounded-lg border transition-all text-center cursor-pointer ${
+                                  customerGender === g
+                                    ? g === '남'
+                                      ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                                      : 'bg-rose-500 text-white border-rose-500 shadow-xs'
+                                    : 'bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100'
+                                }`}
+                              >
+                                {g}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="md:col-span-3">
                           <label className="block text-xs font-semibold text-slate-700 mb-1">
                             연락처 (휴대폰 번호)
                           </label>
@@ -2034,7 +2146,7 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
                         </div>
 
                         {/* 연락처와 접수일자 사이: 접수경로 */}
-                        <div>
+                        <div className="md:col-span-2">
                           <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center justify-between">
                             <span>접수경로</span>
                             <span className="text-[10px] text-blue-600 font-normal">광고/유입</span>
@@ -2068,7 +2180,7 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
                           )}
                         </div>
 
-                        <div>
+                        <div className="md:col-span-2">
                           <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1">
                             <Calendar className="w-3.5 h-3.5 text-blue-600" />
                             <span>접수일자</span>
@@ -2169,10 +2281,12 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
                             const found = allCustomers.find((c) => c.id === selectedId);
                             if (found) {
                               setCustomerName(found.name || '');
+                              setCustomerGender(found.gender || '');
                               setCustomerPhone(found.phone || '');
                               setCustomerCarrier(found.carrier || '');
                             } else {
                               setCustomerName('');
+                              setCustomerGender('');
                               setCustomerPhone('');
                               setCustomerCarrier('');
                             }
@@ -2261,6 +2375,7 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
                               onClick={() => {
                                 setCustomerId('');
                                 setCustomerName('');
+                                setCustomerGender('');
                                 setCustomerPhone('');
                                 setCustomerCarrier('');
                               }}
@@ -2341,8 +2456,8 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
                   {!ownerSameAsCustomer && (
                     ownerCustomerMode === 'DIRECT' ? (
                       <div className="p-3.5 bg-white rounded-xl border border-purple-200/80 shadow-2xs space-y-3">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          <div>
+                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                          <div className="sm:col-span-5">
                             <div className="flex items-center justify-between mb-1">
                               <label className="text-xs font-semibold text-slate-700">
                                 소유자명 (성함)
@@ -2366,7 +2481,31 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
                             />
                           </div>
 
-                          <div>
+                          <div className="sm:col-span-2">
+                            <label className="block text-xs font-semibold text-slate-700 mb-1">
+                              성별
+                            </label>
+                            <div className="grid grid-cols-2 gap-1.5">
+                              {(['남', '여'] as const).map((g) => (
+                                <button
+                                  key={g}
+                                  type="button"
+                                  onClick={() => setOwnerGender(ownerGender === g ? '' : g)}
+                                  className={`py-2 px-2 text-xs font-extrabold rounded-lg border transition-all text-center cursor-pointer ${
+                                    ownerGender === g
+                                      ? g === '남'
+                                        ? 'bg-purple-600 text-white border-purple-600 shadow-xs'
+                                        : 'bg-rose-500 text-white border-rose-500 shadow-xs'
+                                      : 'bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100'
+                                  }`}
+                                >
+                                  {g}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
+                          <div className="sm:col-span-5">
                             <label className="block text-xs font-semibold text-slate-700 mb-1">
                               연락처 (휴대폰 번호)
                             </label>
@@ -2472,10 +2611,12 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
                               const found = allCustomers.find((c) => c.id === selectedId);
                               if (found) {
                                 setOwnerName(found.name || '');
+                                setOwnerGender(found.gender || '');
                                 setOwnerPhone(found.phone || '');
                                 setOwnerCarrier(found.carrier || '');
                               } else {
                                 setOwnerName('');
+                                setOwnerGender('');
                                 setOwnerPhone('');
                                 setOwnerCarrier('');
                               }

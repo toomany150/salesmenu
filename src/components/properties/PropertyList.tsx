@@ -271,10 +271,21 @@ export const PropertyList: React.FC<PropertyListProps> = ({
     };
 
     try {
+      // [사진 유실 방지]: 상태만 부분 업데이트 전송 (캐시된 images 덮어쓰기 원천 차단)
       await fetch('/api/properties', {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(updated),
+        headers: {
+          'Content-Type': 'application/json',
+          'x-user-id': currentUser?.id || '',
+          'x-user-name': encodeURIComponent(currentUser?.name || ''),
+          'x-user-role': currentUser?.role || 'ADMIN',
+        },
+        body: JSON.stringify({
+          id: property.id,
+          propertyNumber: property.propertyNumber,
+          status: targetStatus,
+          currentUser,
+        }),
       });
     } catch (err) {
       console.error('Failed to update status on server:', err);
@@ -446,12 +457,14 @@ export const PropertyList: React.FC<PropertyListProps> = ({
     const canView = canViewCustomerContact(currentUser, property) || (cust ? canViewCustomerContact(currentUser, cust as any) : false);
 
     const customerName = cust?.name || (property.ownerSameAsCustomer ? property.ownerName : (property.ownerName || undefined));
+    const customerGender = cust?.gender || (property.ownerSameAsCustomer ? property.ownerGender : (property.ownerGender || undefined));
     const customerCarrier = cust?.carrier || (property.ownerSameAsCustomer ? property.ownerCarrier : (property.ownerCarrier || undefined));
     const customerPhone = cust?.phone || (property.ownerSameAsCustomer ? property.ownerPhone : (property.ownerPhone || undefined));
 
     // 소유주 정보 (주인이 일치하지 않는 경우: ownerSameAsCustomer false 이거나 이름/연락처가 다른 경우)
     const ownerCust = property.ownerCustomer || (property.ownerCustomerId ? customers.find((c) => c.id === property.ownerCustomerId) : undefined);
     const ownerName = property.ownerName || ownerCust?.name;
+    const ownerGender = property.ownerGender || ownerCust?.gender;
     const ownerCarrier = property.ownerCarrier || ownerCust?.carrier;
     const ownerPhone = property.ownerPhone || ownerCust?.phone;
 
@@ -463,10 +476,12 @@ export const PropertyList: React.FC<PropertyListProps> = ({
     return {
       canView,
       customerName,
+      customerGender,
       customerCarrier,
       customerPhone,
       isDifferentOwner,
       ownerName,
+      ownerGender,
       ownerCarrier,
       ownerPhone,
     };
@@ -488,6 +503,15 @@ export const PropertyList: React.FC<PropertyListProps> = ({
               <span className="font-bold text-slate-800">
                 {contact.canView ? (contact.customerName || '고객') : '*** (비공개)'}
               </span>
+              {contact.canView && contact.customerGender && (
+                <span className={`text-[10px] px-1 py-0.2 font-extrabold rounded border ${
+                  contact.customerGender === '여'
+                    ? 'bg-rose-50 text-rose-700 border-rose-200'
+                    : 'bg-blue-50 text-blue-700 border-blue-200'
+                }`}>
+                  {contact.customerGender}
+                </span>
+              )}
               {contact.canView && contact.customerCarrier && (
                 <span className="text-[10px] px-1.5 py-0.2 bg-slate-100 text-slate-700 font-semibold rounded border border-slate-200">
                   {contact.customerCarrier}
@@ -523,6 +547,15 @@ export const PropertyList: React.FC<PropertyListProps> = ({
             <span className="font-bold text-slate-800">
               {contact.canView ? (contact.ownerName || '소유자') : '*** (비공개)'}
             </span>
+            {contact.canView && contact.ownerGender && (
+              <span className={`text-[10px] px-1 py-0.2 font-extrabold rounded border ${
+                contact.ownerGender === '여'
+                  ? 'bg-rose-50 text-rose-700 border-rose-200'
+                  : 'bg-blue-50 text-blue-700 border-blue-200'
+              }`}>
+                {contact.ownerGender}
+              </span>
+            )}
             {contact.canView && contact.ownerCarrier && (
               <span className="text-[10px] px-1.5 py-0.2 bg-indigo-50 text-indigo-700 font-semibold rounded border border-indigo-200">
                 {contact.ownerCarrier}
@@ -845,10 +878,16 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   setSummaryMode('FULL');
-                                  setTextSummaryProperty(property);
+                                  const resolvedCust = property.customer || (property.customerId ? customers.find((c) => c.id === property.customerId) : undefined);
+                                  const resolvedOwner = property.ownerCustomer || (property.ownerCustomerId ? customers.find((c) => c.id === property.ownerCustomerId) : undefined);
+                                  setTextSummaryProperty({
+                                    ...property,
+                                    customer: resolvedCust || property.customer,
+                                    ownerCustomer: resolvedOwner || property.ownerCustomer,
+                                  });
                                 }}
                                 className="px-1.5 py-0.5 text-[10px] font-extrabold rounded-md bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 shadow-2xs flex items-center gap-0.5 transition-all hover:scale-105 active:scale-95 cursor-pointer shrink-0"
-                                title="매물 등록 전체 내용 및 상담메모 전부 요약 보기"
+                                title="매물 등록 전체 내용 및 상담메모 전부 요약 보기 / 다운로드(네이버광고용)"
                               >
                                 <FileSpreadsheet className="w-3 h-3 text-purple-600" />
                                 <span>전부요약</span>
@@ -1246,10 +1285,16 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   setSummaryMode('FULL');
-                                  setTextSummaryProperty(property);
+                                  const resolvedCust = property.customer || (property.customerId ? customers.find((c) => c.id === property.customerId) : undefined);
+                                  const resolvedOwner = property.ownerCustomer || (property.ownerCustomerId ? customers.find((c) => c.id === property.ownerCustomerId) : undefined);
+                                  setTextSummaryProperty({
+                                    ...property,
+                                    customer: resolvedCust || property.customer,
+                                    ownerCustomer: resolvedOwner || property.ownerCustomer,
+                                  });
                                 }}
                                 className="px-1.5 py-0.5 text-[10px] font-extrabold rounded-md bg-white/95 hover:bg-white text-purple-700 shadow-xs border border-purple-200 flex items-center gap-0.5 transition-all hover:scale-105 active:scale-95 cursor-pointer shrink-0"
-                                title="매물 등록 전체 내용 및 상담메모 전부 요약 보기"
+                                title="매물 등록 전체 내용 및 상담메모 전부 요약 보기 / 다운로드(네이버광고용)"
                               >
                                 <FileSpreadsheet className="w-3 h-3 text-purple-600" />
                                 <span>전부요약</span>
@@ -1301,10 +1346,16 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   setSummaryMode('FULL');
-                                  setTextSummaryProperty(property);
+                                  const resolvedCust = property.customer || (property.customerId ? customers.find((c) => c.id === property.customerId) : undefined);
+                                  const resolvedOwner = property.ownerCustomer || (property.ownerCustomerId ? customers.find((c) => c.id === property.ownerCustomerId) : undefined);
+                                  setTextSummaryProperty({
+                                    ...property,
+                                    customer: resolvedCust || property.customer,
+                                    ownerCustomer: resolvedOwner || property.ownerCustomer,
+                                  });
                                 }}
                                 className="px-1.5 py-0.5 text-[10px] font-extrabold rounded-md bg-white hover:bg-slate-50 text-purple-700 shadow-xs border border-purple-200 flex items-center gap-0.5 transition-all hover:scale-105 active:scale-95 cursor-pointer shrink-0"
-                                title="매물 등록 전체 내용 및 상담메모 전부 요약 보기"
+                                title="매물 등록 전체 내용 및 상담메모 전부 요약 보기 / 다운로드(네이버광고용)"
                               >
                                 <FileSpreadsheet className="w-3 h-3 text-purple-600" />
                                 <span>전부요약</span>

@@ -8,6 +8,8 @@ export type CustomerGroup = 'RECEIVED' | 'SEARCHING';
 export type CustomerType = 'SELLER' | 'BUYER' | 'LESSOR' | 'LESSEE';
 // SELLER(매도), BUYER(매수), LESSOR(임대), LESSEE(임차)
 
+export type GenderType = '남' | '여';
+
 export type MobileCarrier = 
   | 'SK' 
   | 'SK알뜰폰' 
@@ -589,11 +591,13 @@ export interface PropertyItem {
   ownerSameAsCustomer?: boolean;
   ownerCustomerId?: string;
   ownerName?: string;
+  ownerGender?: GenderType | string;
   ownerPhone?: string;
   ownerCarrier?: MobileCarrier | string;
   ownerCustomer?: {
     id: string;
     name: string;
+    gender?: GenderType | string;
     phone: string;
     carrier?: MobileCarrier;
     type?: CustomerType;
@@ -601,6 +605,7 @@ export interface PropertyItem {
   customer?: {
     id: string;
     name: string;
+    gender?: GenderType | string;
     phone: string;
     carrier?: MobileCarrier;
     type: CustomerType;
@@ -717,6 +722,7 @@ export interface CustomerReceivedPropertyDetail {
 export interface CustomerItem {
   id: string;
   name: string;
+  gender?: GenderType | string;
   carrier?: MobileCarrier;
   phone: string;
   type: CustomerType;

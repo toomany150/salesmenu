@@ -423,6 +423,7 @@ export async function POST(request: NextRequest) {
       ownerSameAsCustomer,
       ownerCustomerId,
       ownerName,
+      ownerGender,
       ownerPhone,
       ownerCarrier,
       ownerCustomerInput,
@@ -473,6 +474,7 @@ export async function POST(request: NextRequest) {
     }
     if (!finalCustomerId && customerInput && (customerInput.name?.trim() || customerInput.phone?.trim())) {
       const custName = customerInput.name?.trim() || '접수 의뢰고객';
+      const custGender = customerInput.gender?.trim() || null;
       const custPhone = customerInput.phone?.trim() || '010-0000-0000';
       const custCarrier = customerInput.carrier?.trim() || null;
       
@@ -503,6 +505,7 @@ export async function POST(request: NextRequest) {
 
     const customerDataToSave = {
       name: custName,
+      gender: custGender,
       phone: custPhone,
       carrier: custCarrier,
       type: autoCustomerType,
@@ -556,6 +559,7 @@ export async function POST(request: NextRequest) {
         where: { id: existingCust.id },
         data: {
           name: custName,
+          gender: custGender || existingCust.gender,
           phone: (cleanInputPhone && cleanInputPhone !== '010-0000-0000') ? cleanInputPhone : existingCust.phone,
           carrier: custCarrier || existingCust.carrier,
           subType: autoCustomerSubType || existingCust.subType,
@@ -600,11 +604,13 @@ export async function POST(request: NextRequest) {
   const isOwnerSame = ownerSameAsCustomer !== false;
   let finalOwnerCustomerId: string | null = null;
   let finalOwnerName: string | null = null;
+  let finalOwnerGender: string | null = null;
   let finalOwnerPhone: string | null = null;
   let finalOwnerCarrier: string | null = null;
 
   if (!isOwnerSame) {
     finalOwnerName = (ownerName || ownerCustomerInput?.name || '').trim() || null;
+    finalOwnerGender = (ownerGender || ownerCustomerInput?.gender || '').trim() || null;
     finalOwnerPhone = (ownerPhone || ownerCustomerInput?.phone || '').trim() || null;
     finalOwnerCarrier = (ownerCarrier || ownerCustomerInput?.carrier || '').trim() || null;
 
@@ -616,6 +622,7 @@ export async function POST(request: NextRequest) {
     if (!finalOwnerCustomerId && (finalOwnerName || finalOwnerPhone)) {
       const ownerCustData = {
         name: finalOwnerName || '등기부 소유자',
+        gender: finalOwnerGender,
         phone: finalOwnerPhone || '010-0000-0000',
         carrier: finalOwnerCarrier,
         type: transactionType === '매매' ? 'SELLER' : 'LESSOR',
@@ -701,6 +708,7 @@ export async function POST(request: NextRequest) {
         ownerSameAsCustomer: isOwnerSame,
         ownerCustomerId: finalOwnerCustomerId,
         ownerName: isOwnerSame ? null : finalOwnerName,
+        ownerGender: isOwnerSame ? null : finalOwnerGender,
         ownerPhone: isOwnerSame ? null : finalOwnerPhone,
         ownerCarrier: isOwnerSame ? null : finalOwnerCarrier,
         monthlyRentVat: !!(body.isMonthlyRentVat || body.monthlyRentVat || storeDetail?.monthlyRentVat),
@@ -1052,6 +1060,7 @@ export async function PUT(request: NextRequest) {
       ownerSameAsCustomer,
       ownerCustomerId,
       ownerName,
+      ownerGender,
       ownerPhone,
       ownerCarrier,
       ownerCustomerInput,
@@ -1174,6 +1183,7 @@ export async function PUT(request: NextRequest) {
       : existingProp.customerId;
     if (customerInput && (customerInput.name?.trim() || customerInput.phone?.trim())) {
       const custName = customerInput.name?.trim() || '접수 의뢰고객';
+      const custGender = customerInput.gender !== undefined ? (customerInput.gender ? String(customerInput.gender).trim() : null) : undefined;
       const custPhone = customerInput.phone?.trim() || '010-0000-0000';
       const custCarrier = customerInput.carrier?.trim() || null;
       
@@ -1239,6 +1249,7 @@ export async function PUT(request: NextRequest) {
           where: { id: existingCust.id },
           data: {
             name: custName,
+            gender: custGender !== undefined ? custGender : existingCust.gender,
             phone: (rawPhone && rawPhone !== '010-0000-0000') ? rawPhone : existingCust.phone,
             carrier: custCarrier || existingCust.carrier,
             type: autoCustomerType || existingCust.type,
@@ -1260,6 +1271,7 @@ export async function PUT(request: NextRequest) {
         const newCust = await prisma.customer.create({
           data: {
             name: custName,
+            gender: custGender ?? null,
             phone: custPhone,
             carrier: custCarrier,
             type: autoCustomerType || 'SELLER',
@@ -1355,12 +1367,16 @@ export async function PUT(request: NextRequest) {
     let finalOwnerSameAsCustomer = ownerSameAsCustomer !== undefined ? !!ownerSameAsCustomer : existingProp.ownerSameAsCustomer;
     let finalOwnerCustomerId = ownerCustomerId !== undefined ? ownerCustomerId : existingProp.ownerCustomerId;
     let finalOwnerName = ownerName !== undefined ? (ownerName ? String(ownerName).trim() : null) : existingProp.ownerName;
+    let finalOwnerGender = ownerGender !== undefined ? (ownerGender ? String(ownerGender).trim() : null) : (existingProp as any).ownerGender;
     let finalOwnerPhone = ownerPhone !== undefined ? (ownerPhone ? String(ownerPhone).trim() : null) : existingProp.ownerPhone;
     let finalOwnerCarrier = ownerCarrier !== undefined ? (ownerCarrier ? String(ownerCarrier).trim() : null) : existingProp.ownerCarrier;
 
     if (finalOwnerSameAsCustomer === false) {
       if (ownerCustomerInput && (ownerCustomerInput.name?.trim() || ownerCustomerInput.phone?.trim())) {
         finalOwnerName = ownerCustomerInput.name?.trim() || finalOwnerName;
+        if (ownerCustomerInput.gender !== undefined) {
+          finalOwnerGender = ownerCustomerInput.gender ? String(ownerCustomerInput.gender).trim() : null;
+        }
         finalOwnerPhone = ownerCustomerInput.phone?.trim() || finalOwnerPhone;
         finalOwnerCarrier = ownerCustomerInput.carrier?.trim() || finalOwnerCarrier;
       }
@@ -1392,11 +1408,18 @@ export async function PUT(request: NextRequest) {
           });
         }
         if (existingOwnerCust) {
+          if (finalOwnerGender && existingOwnerCust.gender !== finalOwnerGender) {
+            await prisma.customer.update({
+              where: { id: existingOwnerCust.id },
+              data: { gender: finalOwnerGender },
+            }).catch(() => {});
+          }
           finalOwnerCustomerId = existingOwnerCust.id;
         } else if (finalOwnerName) {
           const newOwner = await prisma.customer.create({
             data: {
               name: finalOwnerName,
+              gender: finalOwnerGender,
               phone: finalOwnerPhone,
               carrier: finalOwnerCarrier,
               type: transactionType === '매매' ? 'SELLER' : 'LESSOR',
@@ -1413,6 +1436,7 @@ export async function PUT(request: NextRequest) {
     } else if (finalOwnerSameAsCustomer === true) {
       finalOwnerCustomerId = null;
       finalOwnerName = null;
+      finalOwnerGender = null;
       finalOwnerPhone = null;
       finalOwnerCarrier = null;
     }
@@ -1475,6 +1499,7 @@ export async function PUT(request: NextRequest) {
         ownerSameAsCustomer: finalOwnerSameAsCustomer,
         ownerCustomerId: finalOwnerCustomerId,
         ownerName: finalOwnerName,
+        ownerGender: finalOwnerGender,
         ownerPhone: finalOwnerPhone,
         ownerCarrier: finalOwnerCarrier,
         monthlyRentVat: body.isMonthlyRentVat !== undefined ? !!body.isMonthlyRentVat : (body.monthlyRentVat !== undefined ? !!body.monthlyRentVat : undefined),

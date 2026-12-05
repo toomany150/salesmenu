@@ -32,15 +32,30 @@ export function getCustomProperties(): PropertyItem[] {
 function sanitizePropertyForStorage(p: PropertyItem, keepOneThumb = true): PropertyItem {
   if (!p) return p;
   let safeImages: string[] = [];
-  if (keepOneThumb && Array.isArray(p.images) && p.images.length > 0) {
-    const firstImg = p.images[0];
-    if (typeof firstImg === 'string' && firstImg.length < 50000) {
-      safeImages = [firstImg];
+  if (Array.isArray(p.images) && p.images.length > 0) {
+    // Cloudflare R2 등 http/https URL은 용량이 극소(~80B)이므로 전체 사진 배열을 100% 보존!
+    const urlImages = p.images.filter(
+      (img) => typeof img === 'string' && (img.startsWith('http://') || img.startsWith('https://'))
+    );
+    if (urlImages.length > 0) {
+      safeImages = urlImages;
+    } else if (keepOneThumb) {
+      // Base64 인라인 이미지인 경우에만 localStorage 5MB 초과 방지를 위해 첫 썸네일만 유지
+      const firstImg = p.images[0];
+      if (typeof firstImg === 'string' && firstImg.length < 50000) {
+        safeImages = [firstImg];
+      }
     }
   }
+  const preservedPhotoCount = Math.max(
+    safeImages.length,
+    typeof (p as any).photoCount === 'number' ? (p as any).photoCount : 0,
+    Array.isArray(p.images) ? p.images.length : 0
+  );
   return {
     ...p,
     images: safeImages,
+    photoCount: preservedPhotoCount,
   };
 }
 
@@ -319,7 +334,14 @@ export function exportDataBundle(liveProperties?: PropertyItem[], liveCustomers?
   if (Array.isArray(liveProperties)) {
     liveProperties.forEach((p) => {
       const key = p.id || p.propertyNumber;
-      if (key) propMap.set(key, { ...propMap.get(key), ...p });
+      if (key) {
+        const existing = propMap.get(key);
+        // 기존 캐시와 라이브 데이터 중 사진 개수가 더 많은 쪽을 보존하여 사진 유실 방지
+        const existingImgs = Array.isArray(existing?.images) ? existing.images : [];
+        const liveImgs = Array.isArray(p.images) ? p.images : [];
+        const bestImages = liveImgs.length >= existingImgs.length ? liveImgs : existingImgs;
+        propMap.set(key, { ...existing, ...p, images: bestImages });
+      }
     });
   }
 

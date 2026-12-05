@@ -61,6 +61,7 @@ model AccessLog {
 model Customer {
   id        String   @id @default(cuid())
   name      String   // 고객명 (예: 홍길동)
+  gender    String?  // 성별 ("남" | "여")
   // 통신사: SK, SK알뜰폰, LG, LG알뜰폰, KT, KT알뜰폰 (매도/임대인 선택입력, 매수/임차인은 불필요)
   carrier   String?   
   phone     String   // 전화번호 (예: 010-1234-5678)
@@ -256,6 +257,7 @@ model Property {
   ownerSameAsCustomer Boolean?  @default(true) // 접수 고객과 동일 여부
   ownerCustomerId     String?   // 등기부상 소유주 고객 ID (CRM 연동)
   ownerName           String?   // 등기부상 소유자명
+  ownerGender         String?   // 등기부상 소유자 성별 ("남" | "여")
   ownerPhone          String?   // 등기부상 소유자 연락처
   ownerCarrier        String?   // 등기부상 소유자 통신사
   customer            Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)

@@ -270,21 +270,25 @@ export function generateFullPropertyDetailsSummary(
   // 2. 의뢰 고객 및 등기부상 소유자 정보
   lines.push(``);
   lines.push(`【2. 의뢰인 및 등기부상 소유자 정보】`);
+  const custGenderVal = property.customer?.gender || p.customerGender || (property.ownerSameAsCustomer !== false ? property.ownerGender : '');
+  const custGenderText = custGenderVal ? ` / 성별: ${custGenderVal}` : '';
   if (property.customer) {
     const custCarrier = property.customer.carrier ? ` (${property.customer.carrier})` : '';
     const custType = property.customer.type ? ` [${property.customer.type}]` : '';
-    lines.push(` · 접수 의뢰고객: ${property.customer.name || '미등록'} / 연락처: ${property.customer.phone || '없음'}${custCarrier}${custType}`);
+    lines.push(` · 접수 의뢰고객: ${property.customer.name || '미등록'}${custGenderText} / 연락처: ${property.customer.phone || '없음'}${custCarrier}${custType}`);
   } else if (p.customerName || p.customerPhone) {
-    lines.push(` · 접수 의뢰고객: ${p.customerName || '미등록'} / 연락처: ${p.customerPhone || '없음'}`);
+    lines.push(` · 접수 의뢰고객: ${p.customerName || '미등록'}${custGenderText} / 연락처: ${p.customerPhone || '없음'}`);
   } else {
-    lines.push(` · 접수 의뢰고객: 기본 등록 고객`);
+    lines.push(` · 접수 의뢰고객: 기본 등록 고객${custGenderText}`);
   }
 
-  if (property.ownerName || property.ownerPhone) {
+  const ownerGenderVal = property.ownerGender || property.ownerCustomer?.gender || '';
+  const ownerGenderText = ownerGenderVal ? ` / 성별: ${ownerGenderVal}` : '';
+  if (property.ownerName || property.ownerPhone || ownerGenderVal) {
     const ownerCarrier = property.ownerCarrier ? ` (${property.ownerCarrier})` : '';
-    lines.push(` · 등기부상 소유자: ${property.ownerName || '미등록'} / 연락처: ${property.ownerPhone || '없음'}${ownerCarrier}`);
+    lines.push(` · 등기부상 소유자: ${property.ownerName || property.ownerCustomer?.name || '미등록'}${ownerGenderText} / 연락처: ${property.ownerPhone || property.ownerCustomer?.phone || '없음'}${ownerCarrier}`);
   } else if (property.ownerSameAsCustomer) {
-    lines.push(` · 등기부상 소유자: 의뢰 고객과 동일`);
+    lines.push(` · 등기부상 소유자: 의뢰 고객과 동일${custGenderVal ? ` (성별: ${custGenderVal})` : ''}`);
   }
 
   // 3. 소재지 및 위치
@@ -514,4 +518,30 @@ export function generateFullPropertyDetailsSummary(
   }
 
   return lines.join('\n');
+}
+
+/**
+ * 3. 매물 전부요약 텍스트 파일 다운로드 (파일명: 네이버광고용.txt)
+ */
+export function downloadNaverAdSummaryFile(
+  property: PropertyItem,
+  customText?: string,
+  options: PropertySummaryOptions = { includeFullAddress: true, includeBrokerInfo: true }
+): void {
+  if (typeof window === 'undefined') return;
+  const content =
+    customText !== undefined && customText !== null
+      ? customText
+      : generateFullPropertyDetailsSummary(property, options);
+
+  // UTF-8 BOM 포함하여 Windows 메모장 등에서 한글 깨짐 원천 방지
+  const blob = new Blob(['\uFEFF' + content], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = '네이버광고용.txt';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

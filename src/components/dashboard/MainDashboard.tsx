@@ -340,6 +340,10 @@ const DashboardContent: React.FC = () => {
                   p.monthlyRent === mergedProps[i]?.monthlyRent &&
                   p.updatedAt === mergedProps[i]?.updatedAt &&
                   p.detailAddress === mergedProps[i]?.detailAddress &&
+                  (p.images?.length || 0) === (mergedProps[i]?.images?.length || 0) &&
+                  (p.photoCount || 0) === (mergedProps[i]?.photoCount || 0) &&
+                  p.customer?.gender === mergedProps[i]?.customer?.gender &&
+                  p.ownerGender === mergedProps[i]?.ownerGender &&
                   p.apartmentDetail?.buildingNo === mergedProps[i]?.apartmentDetail?.buildingNo &&
                   p.apartmentDetail?.unitNo === mergedProps[i]?.apartmentDetail?.unitNo &&
                   p.apartmentDetail?.supplyArea === mergedProps[i]?.apartmentDetail?.supplyArea

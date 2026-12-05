@@ -279,6 +279,7 @@ export async function POST(request: NextRequest) {
 
             const updateData: any = {
               name: cust.name,
+              gender: (cust as any).gender || (existing ? existing.gender : null),
               phone: cust.phone || (existing ? existing.phone : '010-0000-0000'),
               carrier: cust.carrier || (existing ? existing.carrier : null),
               type: cust.type || (existing ? existing.type : 'BUYER'),
@@ -349,13 +350,37 @@ export async function POST(request: NextRequest) {
             let targetPropNum = propNum;
             const existingByNum = await prisma.property.findUnique({
               where: { propertyNumber: targetPropNum },
-              select: { id: true, address: true }
+              select: { id: true, address: true, images: true, ownerGender: true }
             }).catch(() => null);
 
             if (existingByNum && existingByNum.address && !existingByNum.address.includes(targetAddress.slice(0, 6)) && !targetAddress.includes(existingByNum.address.slice(0, 6))) {
               // 번호는 같지만(예: '상가매매') 주소가 완전히 다른 별개 매물인 경우 덮어쓰지 않고 고유 식별하여 분리 보존
               const cleanDong = targetAddress.replace(/[^가-힣0-9]/g, '').slice(0, 6);
               targetPropNum = `${propNum}-${cleanDong}`;
+            }
+
+            // [사진 유실 원천 차단]: 기존 DB에 이미 등록된 사진이 동기화 페이로드보다 많을 경우
+            // 구버전/로컬캐시(1장 썸네일)가 DB 전체 사진을 덮어쓰지 못하도록 기존 DB 사진을 100% 보존!
+            let safeImagesToSave: string | null = prop.images
+              ? (Array.isArray(prop.images) ? JSON.stringify(prop.images) : String(prop.images))
+              : null;
+            if (existingByNum?.images) {
+              let existingImgArr: string[] = [];
+              let incomingImgArr: string[] = [];
+              try {
+                const parsed = JSON.parse(existingByNum.images);
+                if (Array.isArray(parsed)) existingImgArr = parsed;
+              } catch {}
+              try {
+                incomingImgArr = Array.isArray(prop.images)
+                  ? prop.images
+                  : (typeof prop.images === 'string' ? JSON.parse(prop.images) : []);
+                if (!Array.isArray(incomingImgArr)) incomingImgArr = [];
+              } catch { incomingImgArr = []; }
+
+              if (existingImgArr.length > incomingImgArr.length) {
+                safeImagesToSave = existingByNum.images;
+              }
             }
 
             const propDataToSave: any = {
@@ -368,7 +393,8 @@ export async function POST(request: NextRequest) {
               roadAddress: prop.roadAddress || null,
               jibunAddress: prop.jibunAddress || null,
               detailAddress: prop.detailAddress || null,
-              images: prop.images ? (Array.isArray(prop.images) ? JSON.stringify(prop.images) : String(prop.images)) : null,
+              images: safeImagesToSave,
+              ownerGender: (prop as any).ownerGender !== undefined ? ((prop as any).ownerGender || null) : (existingByNum?.ownerGender ?? null),
               latitude: prop.latitude ? parseFloat(String(prop.latitude)) : null,
               longitude: prop.longitude ? parseFloat(String(prop.longitude)) : null,
               direction: prop.direction || null,
