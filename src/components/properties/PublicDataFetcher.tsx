@@ -418,7 +418,11 @@ export const PublicDataFetcher: React.FC<PublicDataFetcherProps> = ({
       }
       setFetchedData(data);
       if (data.dongList && data.dongList.length > 0) {
-        const matchingDong = data.dongList.find((d) => detailAddress && detailAddress.includes(d)) || data.dongList[0];
+        const loadedUnitDong = data.unitList && data.unitList.length > 0 ? data.unitList[0].dong : undefined;
+        const matchingDong =
+          data.dongList.find((d) => detailAddress && detailAddress.includes(d)) ||
+          (loadedUnitDong && data.dongList.find((d) => isDongMatch(d, loadedUnitDong))) ||
+          data.dongList[0];
         setSelectedDong(matchingDong);
       }
       // Automatically apply to subform fields

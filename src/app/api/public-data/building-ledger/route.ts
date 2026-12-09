@@ -601,10 +601,13 @@ async function fetchBuildingLedgerFromGov(
     }
   }
 
+  let activeBun = bun;
+  let activeJi = ji;
+
   // 1. 표제부 API 호출 (getBrTitleInfo) - 503 타임아웃 방지 3회 재시도
   const titleUrl = `https://apis.data.go.kr/1613000/BldRgstHubService/getBrTitleInfo?serviceKey=${encodeURIComponent(
     apiKey
-  )}&sigunguCd=${sigunguCd}&bjdongCd=${bjdongCd}&platGbCd=${platGbCd}&bun=${bun}&ji=${ji}&numOfRows=50&pageNo=1&_type=json`;
+  )}&sigunguCd=${sigunguCd}&bjdongCd=${bjdongCd}&platGbCd=${platGbCd}&bun=${activeBun}&ji=${activeJi}&numOfRows=50&pageNo=1&_type=json`;
 
   let titleRes: Response | null = null;
   try {
@@ -619,7 +622,61 @@ async function fetchBuildingLedgerFromGov(
 
   if (!titleRes || !titleRes.ok) return null;
   const titleData = await titleRes.json().catch(() => null);
-  const rawItems = titleData?.response?.body?.items?.item;
+  let rawItems = titleData?.response?.body?.items?.item;
+
+  // 도로명 주소 기준 필터링에 사용할 도로명 사전 계산
+  const effectiveRoadAddress = (params.roadAddress || '').trim() || (cleanAddr.includes('로') || cleanAddr.includes('길') ? cleanAddr : '');
+
+  // [다필지 아파트/집합건물 자동 복구]:
+  // 카카오 지오코딩이 부속 필지(예: 주례로10번길 110 -> 주례동 519-53)를 반환하여 대장이 0건인 경우,
+  // 동일 본번(bun=0519, ji='')으로 표제부를 재조회하여 도로명 주소(또는 건물명)가 일치하는 대표 지번(예: 519-6)을 자동 탐색!
+  if (!rawItems && activeBun && (effectiveRoadAddress || params.buildingName)) {
+    try {
+      const bunOnlyUrl = `https://apis.data.go.kr/1613000/BldRgstHubService/getBrTitleInfo?serviceKey=${encodeURIComponent(
+        apiKey
+      )}&sigunguCd=${sigunguCd}&bjdongCd=${bjdongCd}&platGbCd=${platGbCd}&bun=${activeBun}&ji=&numOfRows=100&pageNo=1&_type=json`;
+      const bunRes = await fetchWithRetry(bunOnlyUrl, {
+        headers: { Accept: 'application/json' },
+        next: { revalidate: 3600 },
+      }, 2);
+      if (bunRes.ok) {
+        const bunJson = await bunRes.json().catch(() => null);
+        const bunItems = bunJson?.response?.body?.items?.item;
+        const bunArr: any[] = Array.isArray(bunItems) ? bunItems : (bunItems ? [bunItems] : []);
+        if (bunArr.length > 0) {
+          let foundMatches: any[] = [];
+          if (effectiveRoadAddress) {
+            const roadRes = filterTitleListByRoadAddress(bunArr, effectiveRoadAddress);
+            if (roadRes.isMatchedByRoad && roadRes.titleList.length > 0) {
+              foundMatches = roadRes.titleList;
+            }
+          }
+          if (foundMatches.length === 0 && params.buildingName && params.buildingName.trim()) {
+            const targetBld = params.buildingName.replace(/\s+/g, '').trim();
+            foundMatches = bunArr.filter((it) => {
+              const b = String(it.bldNm || '').replace(/\s+/g, '').trim();
+              return b && (b === targetBld || b.includes(targetBld) || targetBld.includes(b));
+            });
+          }
+          if (foundMatches.length > 0) {
+            const rep = foundMatches[0];
+            if (rep.bun) activeBun = String(rep.bun).padStart(4, '0');
+            if (rep.ji !== undefined && rep.ji !== null) activeJi = String(rep.ji).padStart(4, '0');
+            // 대표 지번(activeBun, activeJi)에 속한 표제부 항목만 추출하여 동일 단지 전체 동 보존
+            const sameParcelItems = bunArr.filter(
+              (it) =>
+                String(it.bun || '').padStart(4, '0') === activeBun &&
+                String(it.ji || '0').padStart(4, '0') === activeJi
+            );
+            rawItems = sameParcelItems.length > 0 ? sameParcelItems : foundMatches;
+          }
+        }
+      }
+    } catch (bunErr) {
+      console.warn('동일 본번 대표지번 자동 탐색 실패:', bunErr);
+    }
+  }
+
   if (!rawItems) return null;
 
   const rawTitleList: any[] = Array.isArray(rawItems) ? rawItems : [rawItems];
@@ -627,9 +684,9 @@ async function fetchBuildingLedgerFromGov(
 
   // 도로명 주소 기준 필터링 및 선별 로직
   // 사용자가 지번주소와 함께 도로명 주소를 제공한 경우:
-  // 한 지번에 여러 건물이 있을 때, 도로명 주소 및 건물번호와 일치하는 건물(동)만 정확하게 선별!
-  const effectiveRoadAddress = (params.roadAddress || '').trim() || (cleanAddr.includes('로') || cleanAddr.includes('길') ? cleanAddr : '');
-
+  // 1) 일반건축물/다건물 필지: 도로명 주소 및 건물번호와 일치하는 건물만 정확하게 선별
+  // 2) 같은 단지명(bldNm)을 공유하는 집합건축물(아파트 등): 도로명이 동마다 다르더라도(예: 주례아파트 8~14동)
+  //    해당 도로명 매칭 동을 대표로 선택하되 같은 단지 전체 동이 누락되지 않고 모두 조회되도록 포함!
   let titleList = rawTitleList;
   let isMatchedByRoad = false;
   let roadMatchSummary = '';
@@ -637,7 +694,40 @@ async function fetchBuildingLedgerFromGov(
   if (effectiveRoadAddress) {
     const filterRes = filterTitleListByRoadAddress(rawTitleList, effectiveRoadAddress);
     if (filterRes.isMatchedByRoad && filterRes.titleList.length > 0) {
-      titleList = filterRes.titleList;
+      let selectedList = filterRes.titleList;
+      const firstMatched = selectedList[0];
+      const isCollectiveMatched =
+        firstMatched?.regstrGbCd === '2' ||
+        firstMatched?.regstrGbCdNm?.includes('집합') ||
+        firstMatched?.regstrKindCd === '3' ||
+        firstMatched?.regstrKindCd === '4' ||
+        firstMatched?.regstrKindCdNm?.includes('집합') ||
+        propertyType === 'APARTMENT';
+      const matchedBldNm = String(firstMatched?.bldNm || '').trim();
+
+      if (isCollectiveMatched && matchedBldNm) {
+        const sameComplexSiblings = rawTitleList.filter((it) => {
+          const bNm = String(it.bldNm || '').trim();
+          const isAux = it.mainAtchGbCd === '1';
+          const isColl =
+            it.regstrGbCd === '2' ||
+            it.regstrGbCdNm?.includes('집합') ||
+            it.regstrKindCd === '3' ||
+            it.regstrKindCd === '4' ||
+            it.regstrKindCdNm?.includes('집합');
+          return !isAux && isColl && bNm === matchedBldNm;
+        });
+        if (sameComplexSiblings.length > selectedList.length) {
+          // 도로명 일치 동을 맨 앞(대표)에 두고, 같은 단지 내 나머지 동을 중복 없이 병합
+          const seenPks = new Set(selectedList.map((it) => String(it.mgmBldrgstPk || it.dongNm || '')));
+          const extraSiblings = sameComplexSiblings.filter(
+            (it) => !seenPks.has(String(it.mgmBldrgstPk || it.dongNm || ''))
+          );
+          selectedList = [...selectedList, ...extraSiblings];
+        }
+      }
+
+      titleList = selectedList;
       isMatchedByRoad = true;
       roadMatchSummary = filterRes.roadMatchSummary;
     }
@@ -754,7 +844,7 @@ async function fetchBuildingLedgerFromGov(
     try {
       const recapUrl = `https://apis.data.go.kr/1613000/BldRgstHubService/getBrRecapTitleInfo?serviceKey=${encodeURIComponent(
         apiKey
-      )}&sigunguCd=${sigunguCd}&bjdongCd=${bjdongCd}&platGbCd=${platGbCd}&bun=${bun}&ji=${ji}&numOfRows=1&pageNo=1&_type=json`;
+      )}&sigunguCd=${sigunguCd}&bjdongCd=${bjdongCd}&platGbCd=${platGbCd}&bun=${activeBun}&ji=${activeJi}&numOfRows=1&pageNo=1&_type=json`;
       const recapRes = await fetchWithRetry(recapUrl, {
         headers: { Accept: 'application/json' },
         next: { revalidate: 3600 },
@@ -775,7 +865,7 @@ async function fetchBuildingLedgerFromGov(
     const activeDongForFlr = (chosenItem?.dongNm || targetDong || '').trim();
     let flrUrl = `https://apis.data.go.kr/1613000/BldRgstHubService/getBrFlrOulnInfo?serviceKey=${encodeURIComponent(
       apiKey
-    )}&sigunguCd=${sigunguCd}&bjdongCd=${bjdongCd}&platGbCd=${platGbCd}&bun=${bun}&ji=${ji}&numOfRows=100&pageNo=1&_type=json`;
+    )}&sigunguCd=${sigunguCd}&bjdongCd=${bjdongCd}&platGbCd=${platGbCd}&bun=${activeBun}&ji=${activeJi}&numOfRows=100&pageNo=1&_type=json`;
     if (activeDongForFlr) {
       flrUrl += `&dongNm=${encodeURIComponent(activeDongForFlr)}`;
     }
@@ -795,7 +885,7 @@ async function fetchBuildingLedgerFromGov(
     if (!flrItems && activeDongForFlr) {
       const fallbackFlrUrl = `https://apis.data.go.kr/1613000/BldRgstHubService/getBrFlrOulnInfo?serviceKey=${encodeURIComponent(
         apiKey
-      )}&sigunguCd=${sigunguCd}&bjdongCd=${bjdongCd}&platGbCd=${platGbCd}&bun=${bun}&ji=${ji}&numOfRows=100&pageNo=1&_type=json`;
+      )}&sigunguCd=${sigunguCd}&bjdongCd=${bjdongCd}&platGbCd=${platGbCd}&bun=${activeBun}&ji=${activeJi}&numOfRows=100&pageNo=1&_type=json`;
       const fbRes = await fetchWithRetry(fallbackFlrUrl, { headers: { Accept: 'application/json' } }, 2);
       if (fbRes.ok) {
         const fbData = await fbRes.json().catch(() => null);
@@ -910,7 +1000,7 @@ async function fetchBuildingLedgerFromGov(
       for (const candDong of dongCandidateList) {
         const exposUrl = `https://apis.data.go.kr/1613000/BldRgstHubService/getBrExposPubuseAreaInfo?serviceKey=${encodeURIComponent(
           apiKey
-        )}&sigunguCd=${sigunguCd}&bjdongCd=${bjdongCd}&platGbCd=${platGbCd}&bun=${bun}&ji=${ji}&dongNm=${encodeURIComponent(
+        )}&sigunguCd=${sigunguCd}&bjdongCd=${bjdongCd}&platGbCd=${platGbCd}&bun=${activeBun}&ji=${activeJi}&dongNm=${encodeURIComponent(
           candDong
         )}&numOfRows=100&pageNo=1&_type=json`;
 
@@ -937,7 +1027,7 @@ async function fetchBuildingLedgerFromGov(
                 for (let p = pStart; p < pStart + chunkSize && p <= maxPages; p++) {
                   const pUrl = `https://apis.data.go.kr/1613000/BldRgstHubService/getBrExposPubuseAreaInfo?serviceKey=${encodeURIComponent(
                     apiKey
-                  )}&sigunguCd=${sigunguCd}&bjdongCd=${bjdongCd}&platGbCd=${platGbCd}&bun=${bun}&ji=${ji}&dongNm=${encodeURIComponent(
+                  )}&sigunguCd=${sigunguCd}&bjdongCd=${bjdongCd}&platGbCd=${platGbCd}&bun=${activeBun}&ji=${activeJi}&dongNm=${encodeURIComponent(
                     candDong
                   )}&numOfRows=100&pageNo=${p}&_type=json`;
                   chunkPromises.push(
@@ -973,7 +1063,7 @@ async function fetchBuildingLedgerFromGov(
       if (bestItems.length === 0 && !targetDong) {
         const exposUrlAll = `https://apis.data.go.kr/1613000/BldRgstHubService/getBrExposPubuseAreaInfo?serviceKey=${encodeURIComponent(
           apiKey
-        )}&sigunguCd=${sigunguCd}&bjdongCd=${bjdongCd}&platGbCd=${platGbCd}&bun=${bun}&ji=${ji}&numOfRows=100&pageNo=1&_type=json`;
+        )}&sigunguCd=${sigunguCd}&bjdongCd=${bjdongCd}&platGbCd=${platGbCd}&bun=${activeBun}&ji=${activeJi}&numOfRows=100&pageNo=1&_type=json`;
         const exposResAll = await fetch(exposUrlAll, { headers: { Accept: 'application/json' } });
         if (exposResAll.ok) {
           const exposDataAll = await exposResAll.json().catch(() => null);
