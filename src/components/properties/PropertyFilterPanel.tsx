@@ -31,8 +31,10 @@ export type AreaTargetType = 'EXCLUSIVE' | 'SUPPLY' | 'LAND' | 'BUILDING';
 export interface PropertyFilterCriteria {
   searchQuery: string;
   status: string; // 'ALL' | 'AVAILABLE' | 'CONTRACTED' | 'HOLD'
-  propertyType: string; // 'ALL' or PropertyType
-  transactionType: string; // 'ALL' or TransactionType
+  propertyType: string; // 'ALL' or joined selected PropertyTypes (하위호환)
+  propertyTypes: string[]; // 복수 선택된 매물종류 (빈 배열이면 전체)
+  transactionType: string; // 'ALL' or joined selected TransactionTypes (하위호환)
+  transactionTypes: string[]; // 복수 선택된 거래종류 (빈 배열이면 전체)
   // Price (in 만원)
   minPrice?: number;
   maxPrice?: number;
@@ -56,8 +58,9 @@ export interface PropertyFilterCriteria {
   targetCity?: string;
   targetGu?: string;
   targetDong?: string;
-  // Floor Filter (지하/1층/2층 등)
+  // Floor Filter (지하/1층/2층 등 복수 선택 지원)
   floorFilter?: string;
+  floorFilters?: string[];
   customFloorInput?: string;
   // Matched Customer ID
   matchedCustomerId?: string;
@@ -87,20 +90,30 @@ export const PropertyFilterPanel: React.FC<PropertyFilterPanelProps> = ({
   // 2. 거래상태: [전체, 거래중, 판매완료, 보류]
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
 
-  // 3. 매물종류: [전체, 아파트, 주택, 상가점포, 사무실, 공장/창고, 토지]
-  const [propertyType, setPropertyType] = useState<string>('ALL');
+  // 3. 매물종류 (복수 선택 가능, 빈 배열 = 전체): [전체, 아파트, 주택, 상가점포, 사무실, 공장/창고, 토지]
+  const [propertyTypes, setPropertyTypes] = useState<string[]>([]);
 
-  // 4. 거래종류: [전체, 매매, 전세, 월세]
-  const [transactionType, setTransactionType] = useState<string>('ALL');
+  // 4. 거래종류 (복수 선택 가능, 빈 배열 = 전체): [전체, 매매, 전세, 월세]
+  const [transactionTypes, setTransactionTypes] = useState<string[]>([]);
 
   // 4-1. 원하는 지역 조건: (ㅇㅇ 시, ㅇㅇ 구, ㅇㅇ 동)
   const [targetCity, setTargetCity] = useState<string>('');
   const [targetGu, setTargetGu] = useState<string>('');
   const [targetDong, setTargetDong] = useState<string>('');
 
-  // 4-2. 원하는 층수 조건: (ALL, BASEMENT, 1F, 2F, 3_5F, HIGH_FLOOR, CUSTOM)
-  const [floorFilter, setFloorFilter] = useState<string>('ALL');
+  // 4-2. 원하는 층수 조건 (복수 선택 가능, 빈 배열 = 전체): (BASEMENT, 1F, 2F, 3_5F, HIGH_FLOOR)
+  const [floorFilters, setFloorFilters] = useState<string[]>([]);
   const [customFloorInput, setCustomFloorInput] = useState<string>('');
+
+  // 복수 선택 토글 헬퍼
+  const toggleSelection = (
+    setter: React.Dispatch<React.SetStateAction<string[]>>,
+    value: string
+  ) => {
+    setter((prev) =>
+      prev.includes(value) ? prev.filter((item) => item !== value) : [...prev, value]
+    );
+  };
 
   // 5. 금액 조건 (만원 단위)
   const [minPrice, setMinPrice] = useState<string>('');
@@ -181,8 +194,8 @@ export const PropertyFilterPanel: React.FC<PropertyFilterPanelProps> = ({
 
     const demand = cust.demands && cust.demands.length > 0 ? cust.demands[0] : null;
     if (demand) {
-      if (demand.targetPropertyType) setPropertyType(demand.targetPropertyType);
-      if (demand.targetTransactionType) setTransactionType(demand.targetTransactionType);
+      if (demand.targetPropertyType) setPropertyTypes([demand.targetPropertyType]);
+      if (demand.targetTransactionType) setTransactionTypes([demand.targetTransactionType]);
       if (demand.minBudget) setMinPrice(String(demand.minBudget));
       if (demand.maxBudget) setMaxPrice(String(demand.maxBudget));
       if (demand.minDeposit) setMinDeposit(String(demand.minDeposit));
@@ -303,16 +316,18 @@ const normalizeTransactionType = (val?: string): string => {
         if (normalizeStatus(p.status) !== normalizeStatus(statusFilter)) return false;
       }
 
-      // 3. 매물종류 (전체, 아파트, 주택, 상가점포, 사무실, 공장/창고, 토지)
-      if (propertyType !== 'ALL') {
+      // 3. 매물종류 (복수 선택 지원: 빈 배열이면 전체, 1개 이상이면 해당 종류 중 하나와 일치 시 표시)
+      if (propertyTypes.length > 0) {
         const normP = normalizePropertyType(p.propertyType);
-        const normFilter = normalizePropertyType(propertyType);
-        if (normP !== normFilter) return false;
+        const matchesAnyType = propertyTypes.some((t) => normalizePropertyType(t) === normP);
+        if (!matchesAnyType) return false;
       }
 
-      // 4. 거래종류 (전체, 매매, 전세, 월세)
-      if (transactionType !== 'ALL') {
-        if (normalizeTransactionType(p.transactionType) !== normalizeTransactionType(transactionType)) return false;
+      // 4. 거래종류 (복수 선택 지원: 빈 배열이면 전체, 1개 이상이면 해당 거래유형 중 하나와 일치 시 표시)
+      if (transactionTypes.length > 0) {
+        const normTx = normalizeTransactionType(p.transactionType);
+        const matchesAnyTx = transactionTypes.some((t) => normalizeTransactionType(t) === normTx);
+        if (!matchesAnyTx) return false;
       }
 
       // 5. 금액 조건
@@ -387,35 +402,98 @@ const normalizeTransactionType = (val?: string): string => {
         if (!combinedAddr.includes(dong)) return false;
       }
 
-      // 12. 원하는 층수 조건: 지하 / 1층 / 2층 / 3~5층 / 고층 / 직접입력
-      if (floorFilter !== 'ALL') {
-        const floorStr = (
-          p.floorText ||
-          p.storeDetail?.currentFloor ||
-          p.officeDetail?.currentFloor ||
-          p.houseDetail?.currentFloor ||
-          ''
-        ).toLowerCase();
+      // 12. 원하는 층수 조건 (복수 선택 + 직접입력 병행 지원: 선택된 층수 조건 중 하나라도 일치하면 표시)
+      const trimmedCustomFloor = customFloorInput.trim().toLowerCase();
+      if (floorFilters.length > 0 || trimmedCustomFloor) {
+        const rawFloorStr = [
+          p.floorText || '',
+          p.storeDetail?.currentFloor || '',
+          p.officeDetail?.currentFloor || '',
+          p.houseDetail?.currentFloor || '',
+          p.detailAddress || '',
+          p.apartmentDetail?.unitNo || '',
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
 
-        if (floorFilter === 'BASEMENT') {
-          const isBasement = floorStr.includes('지하') || (p.underFloorCount && p.underFloorCount > 0);
-          if (!isBasement) return false;
-        } else if (floorFilter === '1F') {
-          const is1F = floorStr.includes('1층') || floorStr.includes('1 f') || floorStr === '1' || (p.floorCount === 1);
-          if (!is1F) return false;
-        } else if (floorFilter === '2F') {
-          const is2F = floorStr.includes('2층') || floorStr.includes('2 f') || floorStr === '2';
-          if (!is2F) return false;
-        } else if (floorFilter === '3_5F') {
-          const isMid = [3, 4, 5].some(n => floorStr.includes(`${n}층`)) || (p.floorCount && p.floorCount >= 3 && p.floorCount <= 5);
-          if (!isMid) return false;
-        } else if (floorFilter === 'HIGH_FLOOR') {
-          const isHigh = floorStr.includes('고층') || floorStr.includes('로얄') || (p.floorCount && p.floorCount >= 6) || [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 20].some(n => floorStr.includes(`${n}층`));
-          if (!isHigh) return false;
-        } else if (floorFilter === 'CUSTOM' && customFloorInput.trim()) {
-          const target = customFloorInput.trim().toLowerCase();
-          if (!floorStr.includes(target)) return false;
+        // 숫자 층수 추출 (예: "지상 3층", "12층", 아파트 "1003호" -> 10층, "105호" -> 1층)
+        const detectedFloors: number[] = [];
+        const floorMatches = rawFloorStr.matchAll(/(?:지상\s*)?(\d+)\s*층/g);
+        for (const m of floorMatches) {
+          const n = parseInt(m[1], 10);
+          if (!isNaN(n)) detectedFloors.push(n);
         }
+        // "1층" 등 층 표기가 없고 호수만 있는 경우(예: 101동 105호 -> 1층, 1003호 -> 10층)
+        if (detectedFloors.length === 0) {
+          const hoMatches = rawFloorStr.matchAll(/(\d{3,4})\s*호/g);
+          for (const m of hoMatches) {
+            const hoNum = parseInt(m[1], 10);
+            if (!isNaN(hoNum) && hoNum >= 100) {
+              detectedFloors.push(Math.floor(hoNum / 100));
+            }
+          }
+        }
+
+        const isBasementProp =
+          rawFloorStr.includes('지하') ||
+          /(^|[\s,(])지\s*\d/.test(rawFloorStr) ||
+          /(^|[\s,(])b\s*\d/i.test(rawFloorStr) ||
+          (p.underFloorCount !== undefined && p.underFloorCount > 0 && detectedFloors.length === 0);
+
+        const matchSingleFloorFilter = (fId: string): boolean => {
+          if (fId === 'BASEMENT') {
+            return isBasementProp;
+          }
+          if (fId === '1F') {
+            if (isBasementProp && !rawFloorStr.includes('지상 1층') && !rawFloorStr.includes('지상1층')) {
+              return detectedFloors.includes(1);
+            }
+            return (
+              detectedFloors.includes(1) ||
+              /(^|[^\d])1\s*층/.test(rawFloorStr) ||
+              /(^|[^\d])1\s*f\b/i.test(rawFloorStr) ||
+              rawFloorStr.trim() === '1' ||
+              (detectedFloors.length === 0 && p.floorCount === 1)
+            );
+          }
+          if (fId === '2F') {
+            return (
+              detectedFloors.includes(2) ||
+              /(^|[^\d])2\s*층/.test(rawFloorStr) ||
+              /(^|[^\d])2\s*f\b/i.test(rawFloorStr) ||
+              rawFloorStr.trim() === '2'
+            );
+          }
+          if (fId === '3_5F') {
+            return (
+              detectedFloors.some((n) => n >= 3 && n <= 5) ||
+              [3, 4, 5].some((n) => new RegExp(`(^|[^\\d])${n}\\s*층`).test(rawFloorStr)) ||
+              (detectedFloors.length === 0 && !!p.floorCount && p.floorCount >= 3 && p.floorCount <= 5)
+            );
+          }
+          if (fId === 'HIGH_FLOOR') {
+            return (
+              rawFloorStr.includes('고층') ||
+              rawFloorStr.includes('로얄') ||
+              detectedFloors.some((n) => n >= 6) ||
+              (detectedFloors.length === 0 && !!p.floorCount && p.floorCount >= 6)
+            );
+          }
+          return false;
+        };
+
+        const matchesPreset = floorFilters.some((fId) => matchSingleFloorFilter(fId));
+        // 직접 입력은 쉼표(,) 구분으로 여러 층수 입력도 가능 (예: "3층, 7층, 옥탑")
+        const matchesCustom = trimmedCustomFloor
+          ? trimmedCustomFloor
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean)
+              .some((token) => rawFloorStr.includes(token))
+          : false;
+
+        if (!matchesPreset && !matchesCustom) return false;
       }
 
       return true;
@@ -429,14 +507,15 @@ const normalizeTransactionType = (val?: string): string => {
     });
   }, [
     properties,
+    currentUser,
     searchQuery,
     statusFilter,
-    propertyType,
-    transactionType,
+    propertyTypes,
+    transactionTypes,
     targetCity,
     targetGu,
     targetDong,
-    floorFilter,
+    floorFilters,
     customFloorInput,
     minPrice,
     maxPrice,
@@ -458,12 +537,15 @@ const normalizeTransactionType = (val?: string): string => {
     onFilterChange(filtered, {
       searchQuery,
       status: statusFilter,
-      propertyType,
-      transactionType,
+      propertyType: propertyTypes.length === 0 ? 'ALL' : propertyTypes.join(','),
+      propertyTypes,
+      transactionType: transactionTypes.length === 0 ? 'ALL' : transactionTypes.join(','),
+      transactionTypes,
       targetCity,
       targetGu,
       targetDong,
-      floorFilter,
+      floorFilter: floorFilters.length === 0 ? (customFloorInput.trim() ? 'CUSTOM' : 'ALL') : floorFilters.join(','),
+      floorFilters,
       customFloorInput,
       minPrice: minPrice ? parseFloat(minPrice) : undefined,
       maxPrice: maxPrice ? parseFloat(maxPrice) : undefined,
@@ -482,18 +564,18 @@ const normalizeTransactionType = (val?: string): string => {
       isFullOption,
       matchedCustomerId: selectedCustomerId || undefined,
     });
-  }, [filtered, statusFilter, propertyType, transactionType, targetCity, targetGu, targetDong, floorFilter, customFloorInput]);
+  }, [filtered, statusFilter, propertyTypes, transactionTypes, targetCity, targetGu, targetDong, floorFilters, customFloorInput]);
 
   // Reset all filters
   const handleReset = () => {
     setSearchQuery('');
     setStatusFilter('ALL');
-    setPropertyType('ALL');
-    setTransactionType('ALL');
+    setPropertyTypes([]);
+    setTransactionTypes([]);
     setTargetCity('');
     setTargetGu('');
     setTargetDong('');
-    setFloorFilter('ALL');
+    setFloorFilters([]);
     setCustomFloorInput('');
     setMinPrice('');
     setMaxPrice('');
@@ -512,8 +594,11 @@ const normalizeTransactionType = (val?: string): string => {
     setSelectedCustomerId('');
   };
 
-  const isPriceRangeActive = transactionType === 'ALL' || transactionType === '매매' || transactionType === '전세';
-  const isRentRangeActive = transactionType === '월세';
+  const isPriceRangeActive =
+    transactionTypes.length === 0 ||
+    transactionTypes.includes('매매') ||
+    transactionTypes.includes('전세');
+  const isRentRangeActive = transactionTypes.includes('월세');
 
   return (
     <div className={`bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden space-y-3 ${className}`}>
@@ -635,55 +720,84 @@ const normalizeTransactionType = (val?: string): string => {
 
           <div className="hidden lg:block w-px h-6 bg-slate-300"></div>
 
-          {/* (2) 매물종류: [전체 아파트 주택 상가점포 사무실 공장/창고 토지] */}
+          {/* (2) 매물종류 (복수 선택 가능): [전체 아파트 주택 상가점포 사무실 공장/창고 토지] */}
           <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="font-extrabold text-slate-700 shrink-0">매물종류:</span>
+            <span className="font-extrabold text-slate-700 shrink-0 flex items-center gap-1">
+              <span>매물종류:</span>
+              <span className="text-[10px] font-bold text-blue-600 bg-blue-50 px-1.5 py-0.2 rounded border border-blue-200">
+                {propertyTypes.length > 0 ? `${propertyTypes.length}개 선택` : '복수선택'}
+              </span>
+            </span>
             <button
               type="button"
-              onClick={() => setPropertyType('ALL')}
+              onClick={() => setPropertyTypes([])}
               className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                propertyType === 'ALL'
+                propertyTypes.length === 0
                   ? 'bg-slate-900 text-white shadow-2xs'
                   : 'bg-white text-slate-700 hover:bg-slate-200 border border-slate-200'
               }`}
             >
               전체
             </button>
-            {(['APARTMENT', 'HOUSE', 'STORE', 'OFFICE', 'FACTORY_WAREHOUSE', 'LAND'] as PropertyType[]).map((type) => (
-              <button
-                key={type}
-                type="button"
-                onClick={() => setPropertyType(type)}
-                className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  propertyType === type
-                    ? 'bg-blue-600 text-white shadow-2xs'
-                    : 'bg-white text-slate-700 hover:bg-slate-200 border border-slate-200'
-                }`}
-              >
-                {PROPERTY_TYPE_LABELS[type]}
-              </button>
-            ))}
+            {(['APARTMENT', 'HOUSE', 'STORE', 'OFFICE', 'FACTORY_WAREHOUSE', 'LAND'] as PropertyType[]).map((type) => {
+              const isSelected = propertyTypes.includes(type);
+              return (
+                <button
+                  key={type}
+                  type="button"
+                  onClick={() => toggleSelection(setPropertyTypes, type)}
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1 ${
+                    isSelected
+                      ? 'bg-blue-600 text-white shadow-2xs ring-2 ring-blue-300'
+                      : 'bg-white text-slate-700 hover:bg-slate-200 border border-slate-200'
+                  }`}
+                >
+                  {isSelected && <span className="text-[10px]">✓</span>}
+                  <span>{PROPERTY_TYPE_LABELS[type]}</span>
+                </button>
+              );
+            })}
           </div>
 
           <div className="hidden xl:block w-px h-6 bg-slate-300"></div>
 
-          {/* (3) 거래종류: [전체 매매 전세 월세] */}
+          {/* (3) 거래종류 (복수 선택 가능): [전체 매매 전세 월세] */}
           <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="font-extrabold text-slate-700 shrink-0">거래종류:</span>
-            {(['ALL', '매매', '전세', '월세'] as const).map((t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => setTransactionType(t)}
-                className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  transactionType === t
-                    ? 'bg-indigo-600 text-white shadow-2xs'
-                    : 'bg-white text-slate-700 hover:bg-slate-200 border border-slate-200'
-                }`}
-              >
-                {t === 'ALL' ? '전체' : t}
-              </button>
-            ))}
+            <span className="font-extrabold text-slate-700 shrink-0 flex items-center gap-1">
+              <span>거래종류:</span>
+              <span className="text-[10px] font-bold text-indigo-600 bg-indigo-50 px-1.5 py-0.2 rounded border border-indigo-200">
+                {transactionTypes.length > 0 ? `${transactionTypes.length}개 선택` : '복수선택'}
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setTransactionTypes([])}
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                transactionTypes.length === 0
+                  ? 'bg-indigo-600 text-white shadow-2xs'
+                  : 'bg-white text-slate-700 hover:bg-slate-200 border border-slate-200'
+              }`}
+            >
+              전체
+            </button>
+            {(['매매', '전세', '월세'] as const).map((t) => {
+              const isSelected = transactionTypes.includes(t);
+              return (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => toggleSelection(setTransactionTypes, t)}
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1 ${
+                    isSelected
+                      ? 'bg-indigo-600 text-white shadow-2xs ring-2 ring-indigo-300'
+                      : 'bg-white text-slate-700 hover:bg-slate-200 border border-slate-200'
+                  }`}
+                >
+                  {isSelected && <span className="text-[10px]">✓</span>}
+                  <span>{t}</span>
+                </button>
+              );
+            })}
           </div>
 
         </div>
@@ -773,21 +887,24 @@ const normalizeTransactionType = (val?: string): string => {
             </div>
           </div>
 
-          {/* 2) 원하는 층수 조건 (지하/1층/2층/고층 등) */}
+          {/* 2) 원하는 층수 조건 (지하/1층/2층/고층 등 복수 선택 가능) */}
           <div className="lg:col-span-5 space-y-2 border-t lg:border-t-0 lg:border-l border-slate-200/80 lg:pl-3.5 pt-2 lg:pt-0">
             <div className="flex items-center justify-between">
               <span className="font-extrabold text-slate-800 flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-indigo-600"></span>
                 <span>🏢 원하는 층수 조건</span>
+                <span className="text-[10px] font-bold text-indigo-600 bg-indigo-50 px-1.5 py-0.2 rounded border border-indigo-200">
+                  {floorFilters.length > 0 ? `${floorFilters.length}개 선택` : '복수선택'}
+                </span>
               </span>
-              {floorFilter !== 'ALL' && (
+              {(floorFilters.length > 0 || customFloorInput.trim()) && (
                 <button
                   type="button"
                   onClick={() => {
-                    setFloorFilter('ALL');
+                    setFloorFilters([]);
                     setCustomFloorInput('');
                   }}
-                  className="text-[11px] font-bold text-rose-600 hover:underline"
+                  className="text-[11px] font-bold text-rose-600 hover:underline cursor-pointer"
                 >
                   층수 초기화
                 </button>
@@ -795,49 +912,56 @@ const normalizeTransactionType = (val?: string): string => {
             </div>
 
             <div className="flex items-center gap-1.5 flex-wrap">
+              <button
+                type="button"
+                onClick={() => {
+                  setFloorFilters([]);
+                  setCustomFloorInput('');
+                }}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  floorFilters.length === 0 && !customFloorInput.trim()
+                    ? 'bg-indigo-600 text-white shadow-2xs ring-2 ring-indigo-300'
+                    : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
+                }`}
+              >
+                전체
+              </button>
               {[
-                { id: 'ALL', label: '전체' },
                 { id: 'BASEMENT', label: '지하' },
                 { id: '1F', label: '1층' },
                 { id: '2F', label: '2층' },
                 { id: '3_5F', label: '3~5층' },
                 { id: 'HIGH_FLOOR', label: '6층+(고층)' },
-              ].map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => {
-                    setFloorFilter(f.id);
-                    setCustomFloorInput('');
-                  }}
-                  className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                    floorFilter === f.id
-                      ? 'bg-indigo-600 text-white shadow-2xs ring-2 ring-indigo-300'
-                      : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
-                  }`}
-                >
-                  {f.label}
-                </button>
-              ))}
+              ].map((f) => {
+                const isSelected = floorFilters.includes(f.id);
+                return (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => toggleSelection(setFloorFilters, f.id)}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1 ${
+                      isSelected
+                        ? 'bg-indigo-600 text-white shadow-2xs ring-2 ring-indigo-300'
+                        : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
+                    }`}
+                  >
+                    {isSelected && <span className="text-[10px]">✓</span>}
+                    <span>{f.label}</span>
+                  </button>
+                );
+              })}
             </div>
 
-            {/* 직접 층수 입력 */}
+            {/* 직접 층수 입력 (쉼표로 복수 입력도 가능) */}
             <div className="flex items-center gap-2 pt-0.5">
               <span className="text-[11px] font-bold text-slate-600 shrink-0">직접 입력:</span>
               <input
                 type="text"
                 value={customFloorInput}
-                onChange={(e) => {
-                  setCustomFloorInput(e.target.value);
-                  if (e.target.value.trim()) {
-                    setFloorFilter('CUSTOM');
-                  } else {
-                    setFloorFilter('ALL');
-                  }
-                }}
-                placeholder="예: 7층, 옥탑, 반지하 등"
+                onChange={(e) => setCustomFloorInput(e.target.value)}
+                placeholder="예: 7층, 옥탑, 반지하 (쉼표로 복수 입력 가능)"
                 className={`flex-1 px-2.5 py-1 bg-white border rounded-xl text-xs font-bold text-slate-900 focus:ring-2 focus:ring-indigo-500 shadow-2xs ${
-                  floorFilter === 'CUSTOM' ? 'border-indigo-500 ring-1 ring-indigo-400' : 'border-slate-300'
+                  customFloorInput.trim() ? 'border-indigo-500 ring-1 ring-indigo-400' : 'border-slate-300'
                 }`}
               />
             </div>
@@ -853,7 +977,11 @@ const normalizeTransactionType = (val?: string): string => {
             <div className="flex items-center justify-between">
               <span className="font-extrabold text-slate-800 flex items-center gap-1.5">
                 <DollarSign className="w-3.5 h-3.5 text-blue-600" />
-                {transactionType === '월세' ? '보증금 / 월세 범위 (만원)' : '금액 / 매매가 범위 (만원)'}
+                {isRentRangeActive && !isPriceRangeActive
+                  ? '보증금 / 월세 범위 (만원)'
+                  : isRentRangeActive && isPriceRangeActive
+                    ? '매매가·전세금 / 보증금·월세 범위 (만원)'
+                    : '금액 / 매매가 범위 (만원)'}
               </span>
               <span className="text-[10px] text-slate-400 font-mono">1억=10,000</span>
             </div>

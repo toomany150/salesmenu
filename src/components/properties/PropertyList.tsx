@@ -312,11 +312,14 @@ export const PropertyList: React.FC<PropertyListProps> = ({
     return !!(
       (c.searchQuery && c.searchQuery.trim().length > 0) ||
       (c.status && c.status !== 'ALL') ||
+      (c.propertyTypes && c.propertyTypes.length > 0) ||
       (c.propertyType && c.propertyType !== 'ALL') ||
+      (c.transactionTypes && c.transactionTypes.length > 0) ||
       (c.transactionType && c.transactionType !== 'ALL') ||
       (c.targetCity && c.targetCity.trim().length > 0) ||
       (c.targetGu && c.targetGu.trim().length > 0) ||
       (c.targetDong && c.targetDong.trim().length > 0) ||
+      (c.floorFilters && c.floorFilters.length > 0) ||
       (c.floorFilter && c.floorFilter !== 'ALL') ||
       (c.customFloorInput && c.customFloorInput.trim().length > 0) ||
       c.minPrice || c.maxPrice ||
