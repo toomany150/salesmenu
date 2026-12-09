@@ -623,14 +623,16 @@ async function fetchBuildingLedgerFromGov(
   if (!titleRes || !titleRes.ok) return null;
   const titleData = await titleRes.json().catch(() => null);
   let rawItems = titleData?.response?.body?.items?.item;
+  const hasRawItems = (items: any): boolean =>
+    Array.isArray(items) ? items.length > 0 : Boolean(items);
 
   // 도로명 주소 기준 필터링에 사용할 도로명 사전 계산
   const effectiveRoadAddress = (params.roadAddress || '').trim() || (cleanAddr.includes('로') || cleanAddr.includes('길') ? cleanAddr : '');
 
   // [다필지 아파트/집합건물 자동 복구]:
-  // 카카오 지오코딩이 부속 필지(예: 주례로10번길 110 -> 주례동 519-53)를 반환하여 대장이 0건인 경우,
+  // 카카오 지오코딩이 부속 필지(예: 주례로10번길 110 -> 주례동 519-53)를 반환하여 대장이 0건(item: [])인 경우,
   // 동일 본번(bun=0519, ji='')으로 표제부를 재조회하여 도로명 주소(또는 건물명)가 일치하는 대표 지번(예: 519-6)을 자동 탐색!
-  if (!rawItems && activeBun && (effectiveRoadAddress || params.buildingName)) {
+  if (!hasRawItems(rawItems) && activeBun && (effectiveRoadAddress || params.buildingName)) {
     try {
       const bunOnlyUrl = `https://apis.data.go.kr/1613000/BldRgstHubService/getBrTitleInfo?serviceKey=${encodeURIComponent(
         apiKey
