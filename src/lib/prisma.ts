@@ -224,6 +224,7 @@ export async function ensureDatabaseSchema(force = false): Promise<void> {
       try {
         const propCols = await prisma.$queryRawUnsafe<any[]>(`PRAGMA table_info("Property");`).catch(() => []);
         const existingPropCols = new Set(propCols ? propCols.map((c: any) => c.name) : []);
+        if (!existingPropCols.has('propertyName')) await prisma.$executeRawUnsafe(`ALTER TABLE "Property" ADD COLUMN "propertyName" TEXT;`);
         if (!existingPropCols.has('inflowPath')) await prisma.$executeRawUnsafe(`ALTER TABLE "Property" ADD COLUMN "inflowPath" TEXT;`);
         if (!existingPropCols.has('assignedAgents')) await prisma.$executeRawUnsafe(`ALTER TABLE "Property" ADD COLUMN "assignedAgents" TEXT;`);
         if (!existingPropCols.has('negotiablePrice')) await prisma.$executeRawUnsafe(`ALTER TABLE "Property" ADD COLUMN "negotiablePrice" REAL;`);
@@ -244,6 +245,7 @@ export async function ensureDatabaseSchema(force = false): Promise<void> {
 
       // PostgreSQL 환경 대응 안전 마이그레이션 (ADD COLUMN IF NOT EXISTS)
       try {
+        await prisma.$executeRawUnsafe(`ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "propertyName" TEXT;`).catch(() => {});
         await prisma.$executeRawUnsafe(`ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "ownerSameAsCustomer" BOOLEAN DEFAULT true;`).catch(() => {});
         await prisma.$executeRawUnsafe(`ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "ownerCustomerId" TEXT;`).catch(() => {});
         await prisma.$executeRawUnsafe(`ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "ownerName" TEXT;`).catch(() => {});
@@ -313,6 +315,7 @@ export async function ensureDatabaseSchema(force = false): Promise<void> {
         `ALTER TABLE "CustomerDemand" ADD COLUMN IF NOT EXISTS "minPreferredAreaPy" DOUBLE PRECISION;`,
         `ALTER TABLE "CustomerDemand" ADD COLUMN IF NOT EXISTS "maxPreferredArea" DOUBLE PRECISION;`,
         `ALTER TABLE "CustomerDemand" ADD COLUMN IF NOT EXISTS "maxPreferredAreaPy" DOUBLE PRECISION;`,
+        `ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "propertyName" TEXT;`,
         `ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "collateral" TEXT;`,
         `ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "purchasePrice" TEXT;`,
         `ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "currentMarketPrice" TEXT;`,

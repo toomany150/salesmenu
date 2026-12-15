@@ -350,7 +350,7 @@ export async function POST(request: NextRequest) {
             let targetPropNum = propNum;
             const existingByNum = await prisma.property.findUnique({
               where: { propertyNumber: targetPropNum },
-              select: { id: true, address: true, images: true, ownerGender: true }
+              select: { id: true, address: true, images: true, ownerGender: true, propertyName: true }
             }).catch(() => null);
 
             if (existingByNum && existingByNum.address && !existingByNum.address.includes(targetAddress.slice(0, 6)) && !targetAddress.includes(existingByNum.address.slice(0, 6))) {
@@ -385,6 +385,9 @@ export async function POST(request: NextRequest) {
 
             const propDataToSave: any = {
               propertyNumber: targetPropNum,
+              propertyName: (prop as any).propertyName !== undefined
+                ? ((prop as any).propertyName ? String((prop as any).propertyName).trim() : null)
+                : (existingByNum?.propertyName ?? null),
               receiptDate: safeDate(prop.receiptDate) || new Date(),
               propertyType: prop.propertyType || 'STORE',
               status: prop.status || 'AVAILABLE',

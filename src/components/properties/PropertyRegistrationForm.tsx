@@ -85,6 +85,7 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
   // Common Form States
   const [propertyType, setPropertyType] = useState<PropertyType>('APARTMENT');
   const [propertyNumber, setPropertyNumber] = useState('');
+  const [propertyName, setPropertyName] = useState('');
   const [receiptDate, setReceiptDate] = useState('');
   const [managerName, setManagerName] = useState<string>('개업공인중개사 (대표)');
   const [assignedAgents, setAssignedAgents] = useState<string[]>([]);
@@ -203,6 +204,7 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
         // Edit Mode
         setPropertyType(initialData.propertyType || 'APARTMENT');
         setPropertyNumber(initialData.propertyNumber || '');
+        setPropertyName(initialData.propertyName || '');
         setStatus(initialData.status || 'AVAILABLE');
         setReceiptDate(initialData.receiptDate ? initialData.receiptDate.substring(0, 10) : new Date().toISOString().substring(0, 10));
         setTransactionType(
@@ -500,6 +502,7 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
         // Create Mode - Defaults
         setPropertyType('APARTMENT');
         setPropertyNumber(''); // 사용자의 요청: 신규 매물 등록 시 매물고유번호칸은 비워두기
+        setPropertyName('');
         setReceiptDate(new Date().toISOString().substring(0, 10));
         setManagerName(
           currentUser?.role === 'AGENT' && currentUser?.name 
@@ -1730,6 +1733,7 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
     const payload: any = {
       id: initialData?.id,
       propertyNumber: finalPropNumber,
+      propertyName: propertyName.trim() || undefined,
       receiptDate,
       inflowPath: finalInflowPath || undefined,
       propertyType,
@@ -1825,6 +1829,7 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
     const fallbackSavedProperty: any = {
       id: initialData?.id || `prop-${Date.now()}`,
       propertyNumber: payload.propertyNumber,
+      propertyName: payload.propertyName,
       receiptDate: payload.receiptDate,
       inflowPath: payload.inflowPath,
       propertyType: payload.propertyType,
@@ -2708,7 +2713,7 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
                   <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
                     <span className="w-2 h-5 bg-indigo-600 rounded-full inline-block" />
                     <h3 className="text-base font-extrabold text-slate-900">
-                      5. 관리 정보 (매물 고유번호 / 접수일자 / 담당 권한자)
+                      5. 관리 정보 (매물 고유번호 / 매물명 / 접수일자 / 담당 권한자)
                     </h3>
                   </div>
 
@@ -2761,6 +2766,23 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
                           <span>✓ 사용 가능한 신규 매물번호입니다.</span>
                         </p>
                       )}
+
+                      {/* 매물명 입력칸 (매물번호 바로 아래) */}
+                      <div className="mt-3">
+                        <label className="block text-sm font-bold text-slate-800 mb-1.5">
+                          매물명
+                          <span className="ml-1.5 text-[11px] font-medium text-slate-400">
+                            (사진 하단 표시 · 검색 가능)
+                          </span>
+                        </label>
+                        <input
+                          type="text"
+                          value={propertyName}
+                          onChange={(e) => setPropertyName(e.target.value)}
+                          placeholder="예: 바다참치 1층 건물"
+                          className="w-full text-sm px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 font-bold text-slate-900 shadow-2xs transition-colors"
+                        />
+                      </div>
                     </div>
                     <div>
                       <label className="block text-sm font-bold text-slate-800 mb-1.5">

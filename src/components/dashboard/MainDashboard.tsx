@@ -338,6 +338,7 @@ const DashboardContent: React.FC = () => {
               prev.every(
                 (p, i) =>
                   p.id === mergedProps[i]?.id &&
+                  p.propertyName === mergedProps[i]?.propertyName &&
                   p.status === mergedProps[i]?.status &&
                   p.price === mergedProps[i]?.price &&
                   p.deposit === mergedProps[i]?.deposit &&

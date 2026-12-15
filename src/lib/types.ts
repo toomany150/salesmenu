@@ -532,6 +532,7 @@ export interface LandData {
 export interface PropertyItem {
   id: string;
   propertyNumber: string;
+  propertyName?: string; // 매물명 (예: 바다참치 1층 건물)
   receiptDate: string;
   inflowPath?: string; // 물건 접수 경로 (당근, 직방, 네이버, 워크인, 블로그, 홈페이지, 유선전화, 문자, 직접입력)
   propertyType: PropertyType;
@@ -894,6 +895,11 @@ export interface PublicLandLedgerResult {
  */
 export function getPropertyDisplayName(property: PropertyItem | null | undefined): string {
   if (!property) return '';
+
+  // 사용자가 매물명을 직접 입력한 경우 최우선 표시
+  if (property.propertyName && property.propertyName.trim()) {
+    return property.propertyName.trim();
+  }
 
   if (property.propertyType === 'APARTMENT') {
     const complex = property.apartmentDetail?.complexName?.trim() || property.address?.trim() || '아파트';

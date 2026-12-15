@@ -813,52 +813,68 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                     }`}
                   >
                     <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-3">
-                      {/* Photo Thumbnail */}
-                      <div className={`relative rounded-lg overflow-hidden bg-slate-100 shrink-0 border border-slate-200 flex items-center justify-center ${
-                        hasImages ? 'w-full h-40 sm:w-24 sm:h-24' : 'w-full h-14 sm:w-24 sm:h-24'
-                      }`}>
-                        <input
-                          type="checkbox"
-                          checked={selectedPropertyIds.has(property.id)}
-                          onChange={(e) => handleToggleSelectProperty(e, property.id)}
-                          onClick={(e) => e.stopPropagation()}
-                          title="일괄 권한자 지정을 위한 매물 선택"
-                          className="absolute top-1 left-1 z-20 w-4 h-4 rounded text-purple-600 cursor-pointer bg-white/95 border-slate-400 shadow-sm accent-purple-600"
-                        />
-                        {hasImages ? (
-                          <>
-                            <img
-                              src={property.images![0]}
-                              alt=""
-                              className="w-full h-full object-cover"
-                            />
-                            {/* 사진 장수 표시 & 원클릭 일괄 다운로드 버튼 */}
-                            <button
-                              type="button"
-                              onClick={(e) => handleOpenPhotoDownload(e, property)}
-                              className="absolute bottom-1 right-1 bg-black/75 hover:bg-blue-600 active:scale-95 text-white text-[10px] font-bold px-1.5 py-0.5 rounded flex items-center gap-0.5 shadow-sm transition-all cursor-pointer z-10"
-                              title={`등록된 사진 전체(${photoCount}장) 컴퓨터 폴더/ZIP 다운로드`}
-                            >
-                              <Camera className="w-2.5 h-2.5 text-blue-300" />
-                              <span>{photoCount}</span>
-                              <Download className="w-2.5 h-2.5 ml-0.5" />
-                            </button>
-                          </>
-                        ) : (
-                          <div className="flex flex-row sm:flex-col items-center justify-center gap-1.5 sm:gap-0 text-slate-400">
-                            <ImageIcon className="w-5 h-5 sm:w-6 sm:h-6 stroke-[1.5]" />
-                            <span className="text-[11px] sm:text-[10px] sm:mt-0.5 font-medium">사진없음</span>
-                          </div>
-                        )}
+                      {/* Left Column: Photo Thumbnail + 사진 하단 매물명 (사진 좌우 폭 고정) */}
+                      <div className="flex flex-col items-center shrink-0 w-full sm:w-24">
+                        <div className={`relative rounded-lg overflow-hidden bg-slate-100 border border-slate-200 flex items-center justify-center w-full ${
+                          hasImages ? 'h-40 sm:h-24' : 'h-14 sm:h-24'
+                        }`}>
+                          <input
+                            type="checkbox"
+                            checked={selectedPropertyIds.has(property.id)}
+                            onChange={(e) => handleToggleSelectProperty(e, property.id)}
+                            onClick={(e) => e.stopPropagation()}
+                            title="일괄 권한자 지정을 위한 매물 선택"
+                            className="absolute top-1 left-1 z-20 w-4 h-4 rounded text-purple-600 cursor-pointer bg-white/95 border-slate-400 shadow-sm accent-purple-600"
+                          />
+                          {hasImages ? (
+                            <>
+                              <img
+                                src={property.images![0]}
+                                alt=""
+                                className="w-full h-full object-cover"
+                              />
+                              {/* 사진 장수 표시 & 원클릭 일괄 다운로드 버튼 */}
+                              <button
+                                type="button"
+                                onClick={(e) => handleOpenPhotoDownload(e, property)}
+                                className="absolute bottom-1 right-1 bg-black/75 hover:bg-blue-600 active:scale-95 text-white text-[10px] font-bold px-1.5 py-0.5 rounded flex items-center gap-0.5 shadow-sm transition-all cursor-pointer z-10"
+                                title={`등록된 사진 전체(${photoCount}장) 컴퓨터 폴더/ZIP 다운로드`}
+                              >
+                                <Camera className="w-2.5 h-2.5 text-blue-300" />
+                                <span>{photoCount}</span>
+                                <Download className="w-2.5 h-2.5 ml-0.5" />
+                              </button>
+                            </>
+                          ) : (
+                            <div className="flex flex-row sm:flex-col items-center justify-center gap-1.5 sm:gap-0 text-slate-400">
+                              <ImageIcon className="w-5 h-5 sm:w-6 sm:h-6 stroke-[1.5]" />
+                              <span className="text-[11px] sm:text-[10px] sm:mt-0.5 font-medium">사진없음</span>
+                            </div>
+                          )}
 
-                        {/* 판매완료 썸네일 오버레이 */}
-                        {isContracted && (
-                          <div className="absolute inset-0 bg-black/50 backdrop-blur-2xs flex items-center justify-center z-10 p-1 pointer-events-none">
-                            <span className="bg-rose-600 text-white text-[11px] font-black px-2 py-0.5 rounded shadow-md border border-rose-300 tracking-wider">
-                              판매완료
-                            </span>
-                          </div>
-                        )}
+                          {/* 판매완료 썸네일 오버레이 */}
+                          {isContracted && (
+                            <div className="absolute inset-0 bg-black/50 backdrop-blur-2xs flex items-center justify-center z-10 p-1 pointer-events-none">
+                              <span className="bg-rose-600 text-white text-[11px] font-black px-2 py-0.5 rounded shadow-md border border-rose-300 tracking-wider">
+                                판매완료
+                              </span>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* 사진 하단 매물명: 사진 가로 폭(w-full / sm:w-24)을 넘지 않고 띄어쓰기 단위로 깔끔하게 줄바꿈 */}
+                        {(() => {
+                          const thumbName = (property.propertyName || '').trim() || getPropertyDisplayName(property);
+                          if (!thumbName) return null;
+                          return (
+                            <div
+                              className="mt-1.5 w-full px-0.5 text-center text-[15px] font-black text-slate-900 leading-[1.22] tracking-tight break-keep [overflow-wrap:anywhere]"
+                              title={thumbName}
+                            >
+                              {thumbName}
+                            </div>
+                          );
+                        })()}
                       </div>
 
                       {/* Content */}
@@ -1414,7 +1430,7 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                         {renderAdChannelsBadge(property)}
 
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <h4 className="font-extrabold text-slate-900 group-hover:text-blue-600 transition-colors text-sm line-clamp-2 sm:line-clamp-1 break-words">
+                          <h4 className="font-black text-slate-900 group-hover:text-blue-600 transition-colors text-base leading-snug break-keep [overflow-wrap:anywhere]">
                             {getPropertyDisplayName(property)}
                           </h4>
                           {isContracted && (

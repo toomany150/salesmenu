@@ -162,6 +162,7 @@ export async function GET(request: NextRequest) {
     } else if (search) {
       whereClause.OR = [
         { propertyNumber: { contains: search } },
+        { propertyName: { contains: search } },
         { address: { contains: search } },
         { detailAddress: { contains: search } },
         { consultationNotes: { contains: search } },
@@ -388,6 +389,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const {
       propertyNumber,
+      propertyName,
       receiptDate,
       inflowPath,
       propertyType,
@@ -683,6 +685,7 @@ export async function POST(request: NextRequest) {
     const newProperty = await prisma.property.create({
       data: {
         propertyNumber,
+        propertyName: propertyName ? String(propertyName).trim() : null,
         receiptDate: receiptDate ? new Date(receiptDate) : new Date(),
         inflowPath: inflowPath ? inflowPath.trim() : (customerInput?.inflowPath?.trim() || null),
         propertyType,
@@ -1032,6 +1035,7 @@ export async function PUT(request: NextRequest) {
     const {
       id,
       propertyNumber,
+      propertyName,
       receiptDate,
       inflowPath,
       propertyType,
@@ -1474,6 +1478,7 @@ export async function PUT(request: NextRequest) {
       where: { id: targetId },
       data: {
         propertyNumber: propertyNumber || undefined,
+        propertyName: propertyName !== undefined ? (propertyName ? String(propertyName).trim() : null) : undefined,
         receiptDate: receiptDate ? new Date(receiptDate) : undefined,
         inflowPath: inflowPath !== undefined ? (inflowPath ? inflowPath.trim() : null) : undefined,
         propertyType: propertyType || undefined,

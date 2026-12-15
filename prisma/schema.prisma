@@ -190,6 +190,7 @@ model Property {
   id                  String    @id @default(cuid())
   // 매물번호 (중개사 수동 직접 입력 고유번호)
   propertyNumber      String    @unique
+  propertyName        String?   // 매물명 (예: 바다참치 1층 건물)
   receiptDate         DateTime  @default(now()) // 접수일자
   inflowPath          String?   // 물건 접수 경로 (당근, 직방, 네이버, 워크인, 블로그, 홈페이지, 유선전화, 문자, 직접입력)
   // 매물종류: APARTMENT, HOUSE, STORE, OFFICE, FACTORY_WAREHOUSE, LAND, ETC

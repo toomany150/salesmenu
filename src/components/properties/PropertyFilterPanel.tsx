@@ -21,7 +21,8 @@ import {
   TransactionType, 
   CustomerItem, 
   PROPERTY_TYPE_LABELS, 
-  DIRECTION_OPTIONS 
+  DIRECTION_OPTIONS,
+  getPropertyDisplayName,
 } from '@/lib/types';
 import { useAuth } from '../auth/AuthContext';
 import { canAccessItem } from '@/lib/auth';
@@ -295,10 +296,20 @@ const normalizeTransactionType = (val?: string): string => {
         return false;
       }
 
-      // 1. Text Search
+      // 1. Text Search (매물번호, 매물명, 상호명/단지명, 주소, 의뢰고객명, 소유자명, 메모 통합 검색)
       if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
+        const q = searchQuery.trim().toLowerCase();
         const matchNum = (p.propertyNumber || '').toLowerCase().includes(q);
+        const matchPropName = (p.propertyName || '').toLowerCase().includes(q);
+        const matchDisplayName = getPropertyDisplayName(p).toLowerCase().includes(q);
+        const matchStoreName = (p.storeDetail?.storeName || '').toLowerCase().includes(q);
+        const matchComplexName = (p.apartmentDetail?.complexName || '').toLowerCase().includes(q);
+        const matchOfficeName = (p.officeDetail?.officeName || '').toLowerCase().includes(q);
+        const matchCompanyName = (
+          p.factoryWarehouseDetail?.companyName ||
+          p.landDetail?.companyName ||
+          ''
+        ).toLowerCase().includes(q);
         const matchAddr = (p.address || '').toLowerCase().includes(q);
         const matchRoad = p.roadAddress?.toLowerCase().includes(q) || false;
         const matchJibun = p.jibunAddress?.toLowerCase().includes(q) || false;
@@ -306,7 +317,22 @@ const normalizeTransactionType = (val?: string): string => {
         const matchCust = p.customer?.name ? p.customer.name.toLowerCase().includes(q) : false;
         const matchOwner = p.ownerName ? p.ownerName.toLowerCase().includes(q) : false;
         const matchNotes = p.consultationNotes?.toLowerCase().includes(q) || false;
-        if (!matchNum && !matchAddr && !matchRoad && !matchJibun && !matchDetail && !matchCust && !matchOwner && !matchNotes) {
+        if (
+          !matchNum &&
+          !matchPropName &&
+          !matchDisplayName &&
+          !matchStoreName &&
+          !matchComplexName &&
+          !matchOfficeName &&
+          !matchCompanyName &&
+          !matchAddr &&
+          !matchRoad &&
+          !matchJibun &&
+          !matchDetail &&
+          !matchCust &&
+          !matchOwner &&
+          !matchNotes
+        ) {
           return false;
         }
       }
@@ -641,7 +667,7 @@ const normalizeTransactionType = (val?: string): string => {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="매물번호, 도로명/지번 주소, 의뢰고객명, 메모 검색..."
+              placeholder="매물번호, 매물명, 도로명/지번 주소, 의뢰고객명, 메모 검색..."
               className="w-full pl-9 pr-8 py-2.5 text-xs bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-hidden font-medium text-slate-900 shadow-2xs"
             />
             {searchQuery && (
