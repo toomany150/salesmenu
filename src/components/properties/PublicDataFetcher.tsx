@@ -417,6 +417,10 @@ export const PublicDataFetcher: React.FC<PublicDataFetcherProps> = ({
         throw new Error((data as any).error || '대장 정보 조회 중 오류가 발생했습니다.');
       }
       setFetchedData(data);
+      setSelectedBuildingDong('ALL');
+      setSelectedFloorKeys([]);
+      setSelectedFloorKey(null);
+      setSelectedFloorName(null);
       if (data.dongList && data.dongList.length > 0) {
         const loadedUnitDong = data.unitList && data.unitList.length > 0 ? data.unitList[0].dong : undefined;
         const matchingDong =
@@ -1799,8 +1803,8 @@ export const PublicDataFetcher: React.FC<PublicDataFetcherProps> = ({
 
               {/* 다중 선택 시 선택된 구획 목록 및 합산 면적 실시간 요약 바 */}
               {selectedFloorKeys.length > 0 && (() => {
-                const chosenFloors = (fetchedData.floorList || []).filter((f, idx) => {
-                  const key = `${f.floor}_${f.mainUse || ''}_${f.area}_${idx}`;
+                const chosenFloors = sortedFloorList.filter((f, idx) => {
+                  const key = `${f.dong || ''}_${f.floor}_${f.mainUse || ''}_${f.area}_${idx}`;
                   return selectedFloorKeys.includes(key);
                 });
                 const sumArea = +chosenFloors.reduce((sum, f) => sum + (Number(f.area) || 0), 0).toFixed(2);

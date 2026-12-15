@@ -21,6 +21,8 @@ interface GovAddressParams {
   buildingName?: string;
   targetDong?: string;
   targetHo?: string;
+  x?: string;
+  y?: string;
 }
 
 // 사무실 내부 핵심 지정 매물 실시간 무중단 보장용 사전 대장 데이터 (공공 API 장애나 지연 시에도 100% 즉시 응답)
@@ -527,6 +529,8 @@ async function parseAddressToGovParams(address: string, detailAddress?: string, 
           buildingName: doc.road_address?.building_name || '',
           targetDong,
           targetHo,
+          x: doc.x || addr.x || doc.road_address?.x,
+          y: doc.y || addr.y || doc.road_address?.y,
         };
       }
     }
@@ -601,13 +605,18 @@ async function fetchBuildingLedgerFromGov(
     }
   }
 
+  let activeSigunguCd = sigunguCd;
+  let activeBjdongCd = bjdongCd;
+  let activePlatGbCd = platGbCd;
   let activeBun = bun;
   let activeJi = ji;
+  let resolvedFromAttachedJibun = false;
+  let resolvedRepresentativeJibun = '';
 
   // 1. 표제부 API 호출 (getBrTitleInfo) - 503 타임아웃 방지 3회 재시도
   const titleUrl = `https://apis.data.go.kr/1613000/BldRgstHubService/getBrTitleInfo?serviceKey=${encodeURIComponent(
     apiKey
-  )}&sigunguCd=${sigunguCd}&bjdongCd=${bjdongCd}&platGbCd=${platGbCd}&bun=${activeBun}&ji=${activeJi}&numOfRows=50&pageNo=1&_type=json`;
+  )}&sigunguCd=${activeSigunguCd}&bjdongCd=${activeBjdongCd}&platGbCd=${activePlatGbCd}&bun=${activeBun}&ji=${activeJi}&numOfRows=50&pageNo=1&_type=json`;
 
   let titleRes: Response | null = null;
   try {
@@ -629,14 +638,148 @@ async function fetchBuildingLedgerFromGov(
   // 도로명 주소 기준 필터링에 사용할 도로명 사전 계산
   const effectiveRoadAddress = (params.roadAddress || '').trim() || (cleanAddr.includes('로') || cleanAddr.includes('길') ? cleanAddr : '');
 
-  // [다필지 아파트/집합건물 자동 복구]:
+  // 부속지번(getBrAtchJibunInfo) 교차 검증 헬퍼:
+  // 후보 필지(cand)의 건축물대장에 원래 검색한 지번(sigunguCd/bjdongCd/bun/ji)이 부속지번으로 등록되어 있는지 확인하고,
+  // 일치하는 건축물대장 PK(mgmBldrgstPk) 집합을 반환한다.
+  const fetchMatchingAtchPks = async (
+    candSigungu: string,
+    candBjdong: string,
+    candPlatGb: string,
+    candBun: string,
+    candJi: string
+  ): Promise<Set<string>> => {
+    const matchedPks = new Set<string>();
+    try {
+      const atchUrl = `https://apis.data.go.kr/1613000/BldRgstHubService/getBrAtchJibunInfo?serviceKey=${encodeURIComponent(
+        apiKey
+      )}&sigunguCd=${candSigungu}&bjdongCd=${candBjdong}&platGbCd=${candPlatGb}&bun=${candBun}&ji=${candJi}&numOfRows=100&pageNo=1&_type=json`;
+      const atchRes = await fetchWithRetry(atchUrl, {
+        headers: { Accept: 'application/json' },
+        next: { revalidate: 3600 },
+      }, 2);
+      if (!atchRes.ok) return matchedPks;
+      const atchJson = await atchRes.json().catch(() => null);
+      const atchRaw = atchJson?.response?.body?.items?.item;
+      const atchArr: any[] = Array.isArray(atchRaw) ? atchRaw : (atchRaw ? [atchRaw] : []);
+      for (const row of atchArr) {
+        const aSig = String(row.atchSigunguCd || '').trim();
+        const aBjd = String(row.atchBjdongCd || '').trim();
+        const aBun = String(row.atchBun || '').padStart(4, '0');
+        const aJi = String(row.atchJi || '0').padStart(4, '0');
+        if (
+          (!aSig || aSig === sigunguCd) &&
+          (!aBjd || aBjd === bjdongCd) &&
+          aBun === bun &&
+          aJi === ji
+        ) {
+          if (row.mgmBldrgstPk !== undefined && row.mgmBldrgstPk !== null) {
+            matchedPks.add(String(row.mgmBldrgstPk).trim());
+          }
+        }
+      }
+    } catch {
+      // 부속지번 보조 조회 실패 시 무시
+    }
+    return matchedPks;
+  };
+
+  // 후보 대표 필지 목록을 병렬 검증하여 실제 건축물대장 표제부를 찾아내는 공통 헬퍼
+  const tryCandidateParcels = async (
+    candidates: Array<{ sigunguCd: string; bjdongCd: string; platGbCd: string; bun: string; ji: string }>
+  ): Promise<boolean> => {
+    const uniqueCands: typeof candidates = [];
+    const seen = new Set<string>([`${sigunguCd}_${bjdongCd}_${platGbCd}_${bun}_${ji}`]);
+    for (const c of candidates) {
+      const key = `${c.sigunguCd}_${c.bjdongCd}_${c.platGbCd}_${c.bun}_${c.ji}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      uniqueCands.push(c);
+    }
+    if (uniqueCands.length === 0) return false;
+
+    const results = await Promise.all(
+      uniqueCands.slice(0, 8).map(async (c) => {
+        try {
+          const cUrl = `https://apis.data.go.kr/1613000/BldRgstHubService/getBrTitleInfo?serviceKey=${encodeURIComponent(
+            apiKey
+          )}&sigunguCd=${c.sigunguCd}&bjdongCd=${c.bjdongCd}&platGbCd=${c.platGbCd}&bun=${c.bun}&ji=${c.ji}&numOfRows=50&pageNo=1&_type=json`;
+          const cRes = await fetchWithRetry(cUrl, {
+            headers: { Accept: 'application/json' },
+            next: { revalidate: 3600 },
+          }, 2);
+          if (!cRes.ok) return null;
+          const cJson = await cRes.json().catch(() => null);
+          const cRaw = cJson?.response?.body?.items?.item;
+          const cArr: any[] = Array.isArray(cRaw) ? cRaw : (cRaw ? [cRaw] : []);
+          if (cArr.length === 0) return null;
+
+          // 1) 도로명 주소 정확/본번 일치 여부 확인
+          let roadMatchedItems: any[] = [];
+          if (effectiveRoadAddress) {
+            const parts = parseRoadAddressParts(effectiveRoadAddress);
+            if (parts && parts.roadName && parts.mainNo > 0) {
+              roadMatchedItems = cArr.filter((it) => {
+                const newPlat = (it.newPlatPlc || '').replace(/\s+/g, ' ').trim();
+                const naMain = parseInt(it.naMainBun || '0', 10);
+                const naSub = parseInt(it.naSubBun || '0', 10);
+                if (!newPlat.includes(parts.roadName) || naMain !== parts.mainNo) return false;
+                if (parts.subNo > 0) return naSub === parts.subNo;
+                return naSub === 0;
+              });
+            }
+          }
+
+          // 2) 국토부 부속지번 API(getBrAtchJibunInfo) 교차 검증:
+          //    원래 검색한 지번(예: 괘법동 928-3)이 이 후보 필지(예: 괘법동 835-1)의 부속지번인지 공식 확인!
+          const atchPks = await fetchMatchingAtchPks(c.sigunguCd, c.bjdongCd, c.platGbCd, c.bun, c.ji);
+          if (atchPks.size > 0) {
+            const atchMatchedItems = cArr.filter((it) =>
+              atchPks.has(String(it.mgmBldrgstPk || '').trim())
+            );
+            if (atchMatchedItems.length > 0) {
+              return { cand: c, items: atchMatchedItems, score: 100 };
+            }
+            return { cand: c, items: roadMatchedItems.length > 0 ? roadMatchedItems : cArr, score: 90 };
+          }
+
+          if (roadMatchedItems.length > 0) {
+            return { cand: c, items: roadMatchedItems, score: 80 };
+          }
+
+          return null;
+        } catch {
+          return null;
+        }
+      })
+    );
+
+    const valid = results
+      .filter((r): r is NonNullable<typeof r> => Boolean(r))
+      .sort((a, b) => b.score - a.score);
+
+    if (valid.length > 0) {
+      const best = valid[0];
+      activeSigunguCd = best.cand.sigunguCd;
+      activeBjdongCd = best.cand.bjdongCd;
+      activePlatGbCd = best.cand.platGbCd;
+      activeBun = best.cand.bun;
+      activeJi = best.cand.ji;
+      rawItems = best.items;
+      resolvedFromAttachedJibun = true;
+      resolvedRepresentativeJibun = String(best.items[0]?.platPlc || '').trim();
+      return true;
+    }
+    return false;
+  };
+
+  // [1단계 다필지 자동 복구 - 동일 본번 대표지번 탐색]:
   // 카카오 지오코딩이 부속 필지(예: 주례로10번길 110 -> 주례동 519-53)를 반환하여 대장이 0건(item: [])인 경우,
   // 동일 본번(bun=0519, ji='')으로 표제부를 재조회하여 도로명 주소(또는 건물명)가 일치하는 대표 지번(예: 519-6)을 자동 탐색!
   if (!hasRawItems(rawItems) && activeBun && (effectiveRoadAddress || params.buildingName)) {
     try {
       const bunOnlyUrl = `https://apis.data.go.kr/1613000/BldRgstHubService/getBrTitleInfo?serviceKey=${encodeURIComponent(
         apiKey
-      )}&sigunguCd=${sigunguCd}&bjdongCd=${bjdongCd}&platGbCd=${platGbCd}&bun=${activeBun}&ji=&numOfRows=100&pageNo=1&_type=json`;
+      )}&sigunguCd=${activeSigunguCd}&bjdongCd=${activeBjdongCd}&platGbCd=${activePlatGbCd}&bun=${activeBun}&ji=&numOfRows=100&pageNo=1&_type=json`;
       const bunRes = await fetchWithRetry(bunOnlyUrl, {
         headers: { Accept: 'application/json' },
         next: { revalidate: 3600 },
@@ -676,6 +819,107 @@ async function fetchBuildingLedgerFromGov(
       }
     } catch (bunErr) {
       console.warn('동일 본번 대표지번 자동 탐색 실패:', bunErr);
+    }
+  }
+
+  // [2단계 다필지/부속지번 자동 복구 - 타 본번 대표지번 탐색 (카카오 동일 도로명 POI 역추적)]:
+  // 예: 부산 사상구 사상로 254 -> 주소검색은 부속지번(괘법동 928-3)만 반환하지만,
+  // 실제 건축물대장 대표지번은 다른 본번(괘법동 835-1)에 등록된 경우 동일 도로명 주소의 타 지번 후보를 추출하여 검증!
+  if (!hasRawItems(rawItems) && effectiveRoadAddress) {
+    try {
+      const kakaoKey = process.env.NEXT_PUBLIC_KAKAO_JAVASCRIPT_KEY || process.env.NEXT_PUBLIC_KAKAO_MAP_KEY || 'ab4074f3fc327e405a625fc856bee022';
+      const targetParts = parseRoadAddressParts(effectiveRoadAddress);
+      const kwUrl = `https://dapi.kakao.com/v2/local/search/keyword.json?query=${encodeURIComponent(effectiveRoadAddress)}&size=15`;
+      const kwRes = await fetch(kwUrl, {
+        headers: {
+          Authorization: `KakaoAK ${kakaoKey}`,
+          KA: 'sdk/1.0.0 os/javascript lang/ko device/web origin/https://salesmenu.vercel.app',
+          Origin: 'https://salesmenu.vercel.app',
+        },
+      });
+      if (kwRes.ok) {
+        const kwData = await kwRes.json().catch(() => null);
+        const docs: any[] = kwData?.documents || [];
+        const altCands: Array<{ sigunguCd: string; bjdongCd: string; platGbCd: string; bun: string; ji: string }> = [];
+        for (const d of docs) {
+          const dRoad = String(d.road_address_name || '').trim();
+          const dAddr = String(d.address_name || '').trim();
+          if (!dAddr) continue;
+          if (targetParts && targetParts.roadName && targetParts.mainNo > 0) {
+            const dParts = parseRoadAddressParts(dRoad);
+            if (
+              !dParts ||
+              dParts.roadName !== targetParts.roadName ||
+              dParts.mainNo !== targetParts.mainNo ||
+              dParts.subNo !== targetParts.subNo
+            ) {
+              continue;
+            }
+          }
+          const m = dAddr.match(/(산\s*)?(\d+)(?:-(\d+))?\s*$/);
+          if (!m) continue;
+          const cPlatGb = m[1] ? '1' : '0';
+          const cBun = m[2].padStart(4, '0');
+          const cJi = (m[3] || '0').padStart(4, '0');
+          if (cBun === bun && cJi === ji && cPlatGb === platGbCd) continue;
+          altCands.push({
+            sigunguCd,
+            bjdongCd,
+            platGbCd: cPlatGb,
+            bun: cBun,
+            ji: cJi,
+          });
+        }
+        await tryCandidateParcels(altCands);
+      }
+    } catch (kwErr) {
+      console.warn('동일 도로명 타 지번(부속지번->대표지번) 탐색 실패:', kwErr);
+    }
+  }
+
+  // [3단계 다필지/부속지번 자동 복구 - 브이월드 인접 필지(연속지적도) + 부속지번 API 공식 교차 검증]:
+  // 상가/업체 POI가 없거나 지번만 입력된 경우에도 물리적으로 맞닿은 인접 필지들 중
+  // 국토부 getBrAtchJibunInfo에 현재 지번이 부속지번으로 등록된 진짜 대표지번을 100% 정확히 탐지!
+  if (!hasRawItems(rawItems) && params.x && params.y) {
+    try {
+      const parcelUrl = `https://api.vworld.kr/req/data?service=data&request=GetFeature&data=LP_PA_CBND_BUBUN&key=98A53FD9-F542-32C4-9589-78A54E531AF7&geomFilter=POINT(${encodeURIComponent(
+        params.x
+      )}%20${encodeURIComponent(params.y)})&buffer=25&format=json&size=20`;
+      const pRes = await fetch(parcelUrl, { next: { revalidate: 86400 } });
+      if (pRes.ok) {
+        const pData = await pRes.json().catch(() => null);
+        const features: any[] = pData?.response?.result?.featureCollection?.features || [];
+        const neighborCands: Array<{ sigunguCd: string; bjdongCd: string; platGbCd: string; bun: string; ji: string; prio: number }> = [];
+        for (const f of features) {
+          const pnuStr = String(f?.properties?.pnu || '').trim();
+          const jibunLabel = String(f?.properties?.jibun || '').trim();
+          if (pnuStr.length !== 19) continue;
+          const cSig = pnuStr.substring(0, 5);
+          const cBjd = pnuStr.substring(5, 10);
+          const cPlatGb = pnuStr.substring(10, 11) === '2' ? '1' : '0';
+          const cBun = pnuStr.substring(11, 15);
+          const cJi = pnuStr.substring(15, 19);
+          if (cSig === sigunguCd && cBjd === bjdongCd && cPlatGb === platGbCd && cBun === bun && cJi === ji) {
+            continue;
+          }
+          // 도로(도), 하천(천), 구거(구), 제방(제), 철도(철) 등 비건축 지목은 후순위 제외
+          if (/[도천구제철유]$/.test(jibunLabel)) continue;
+          const sameDongBonus = cSig === sigunguCd && cBjd === bjdongCd ? 10 : 0;
+          const daeBonus = /[대공창잡종학]$/.test(jibunLabel) ? 5 : 0;
+          neighborCands.push({
+            sigunguCd: cSig,
+            bjdongCd: cBjd,
+            platGbCd: cPlatGb,
+            bun: cBun,
+            ji: cJi,
+            prio: sameDongBonus + daeBonus,
+          });
+        }
+        neighborCands.sort((a, b) => b.prio - a.prio);
+        await tryCandidateParcels(neighborCands);
+      }
+    } catch (nbErr) {
+      console.warn('브이월드 인접 필지 기반 대표지번 탐색 실패:', nbErr);
     }
   }
 
@@ -807,8 +1051,19 @@ async function fetchBuildingLedgerFromGov(
       chosenItem = matchedByDong;
     }
   } else if (isMatchedByRoad && titleList.length > 0) {
-    // 도로명 주소가 함께 제공되어 매칭된 경우, 도로명 매칭 최우선 건물을 대표 건물로 선정!
-    chosenItem = titleList[0];
+    // 도로명 주소가 함께 제공되어 매칭된 경우:
+    // 여러 동(예: A동, B동, C동)이 동일 도로명을 공유하면 정렬된 첫 번째 동(A동)을 대표로 선정!
+    if (allDongNames.length > 0 && titleList.length > 1) {
+      const firstDongClean = allDongNames[0].replace(/동$/, '').trim();
+      const firstDongFull = allDongNames[0];
+      const matchedFirst = titleList.find((it) => {
+        const dNm = (it.dongNm || '').trim();
+        return dNm === firstDongFull || dNm.replace(/동$/, '').trim() === firstDongClean;
+      });
+      chosenItem = matchedFirst || titleList[0];
+    } else {
+      chosenItem = titleList[0];
+    }
   } else {
     // 사용자가 동을 지정하지 않고 도로명도 없는 순수 지번 조회 시: 정렬된 첫번째 동 매칭 시도, 없으면 주건축물 우선
     if (allDongNames.length > 0) {
@@ -846,7 +1101,7 @@ async function fetchBuildingLedgerFromGov(
     try {
       const recapUrl = `https://apis.data.go.kr/1613000/BldRgstHubService/getBrRecapTitleInfo?serviceKey=${encodeURIComponent(
         apiKey
-      )}&sigunguCd=${sigunguCd}&bjdongCd=${bjdongCd}&platGbCd=${platGbCd}&bun=${activeBun}&ji=${activeJi}&numOfRows=1&pageNo=1&_type=json`;
+      )}&sigunguCd=${activeSigunguCd}&bjdongCd=${activeBjdongCd}&platGbCd=${activePlatGbCd}&bun=${activeBun}&ji=${activeJi}&numOfRows=1&pageNo=1&_type=json`;
       const recapRes = await fetchWithRetry(recapUrl, {
         headers: { Accept: 'application/json' },
         next: { revalidate: 3600 },
@@ -864,10 +1119,13 @@ async function fetchBuildingLedgerFromGov(
   // 3. 층별개요 API 호출 (getBrFlrOulnInfo)
   let floorList: PublicBuildingFloorInfo[] = [];
   try {
-    const activeDongForFlr = (chosenItem?.dongNm || targetDong || '').trim();
+    // 일반건축물 중 동일 도로명/지번에 여러 동(예: A동, B동, C동)이 함께 존재하고 특정 동을 지정하지 않은 경우,
+    // 모든 동(titleList에 포함된 건물들)의 층별개요를 함께 조회하여 화면에서 A동/B동/C동 탭으로 자유롭게 선택할 수 있게 한다.
+    const isMultiGeneralBuildings = !isCollective && titleList.length > 1 && !targetDong;
+    const activeDongForFlr = isMultiGeneralBuildings ? '' : (chosenItem?.dongNm || targetDong || '').trim();
     let flrUrl = `https://apis.data.go.kr/1613000/BldRgstHubService/getBrFlrOulnInfo?serviceKey=${encodeURIComponent(
       apiKey
-    )}&sigunguCd=${sigunguCd}&bjdongCd=${bjdongCd}&platGbCd=${platGbCd}&bun=${activeBun}&ji=${activeJi}&numOfRows=100&pageNo=1&_type=json`;
+    )}&sigunguCd=${activeSigunguCd}&bjdongCd=${activeBjdongCd}&platGbCd=${activePlatGbCd}&bun=${activeBun}&ji=${activeJi}&numOfRows=100&pageNo=1&_type=json`;
     if (activeDongForFlr) {
       flrUrl += `&dongNm=${encodeURIComponent(activeDongForFlr)}`;
     }
@@ -887,7 +1145,7 @@ async function fetchBuildingLedgerFromGov(
     if (!flrItems && activeDongForFlr) {
       const fallbackFlrUrl = `https://apis.data.go.kr/1613000/BldRgstHubService/getBrFlrOulnInfo?serviceKey=${encodeURIComponent(
         apiKey
-      )}&sigunguCd=${sigunguCd}&bjdongCd=${bjdongCd}&platGbCd=${platGbCd}&bun=${activeBun}&ji=${activeJi}&numOfRows=100&pageNo=1&_type=json`;
+      )}&sigunguCd=${activeSigunguCd}&bjdongCd=${activeBjdongCd}&platGbCd=${activePlatGbCd}&bun=${activeBun}&ji=${activeJi}&numOfRows=100&pageNo=1&_type=json`;
       const fbRes = await fetchWithRetry(fallbackFlrUrl, { headers: { Accept: 'application/json' } }, 2);
       if (fbRes.ok) {
         const fbData = await fbRes.json().catch(() => null);
@@ -899,9 +1157,29 @@ async function fetchBuildingLedgerFromGov(
       const arr = Array.isArray(flrItems) ? flrItems : [flrItems];
       let matchedFlrItems = arr;
 
-      // 만약 chosenItem이 특정되었고, 여러 건물의 층 정보가 섞여있다면
-      // chosenItem의 mgmBldrgstPk 또는 dongNm/bldNm과 일치하는 층만 정밀 필터링!
-      if (chosenItem) {
+      if (isMultiGeneralBuildings) {
+        // 선택된 다동 일반건축물(titleList)의 PK 또는 동명칭에 속한 층들만 정확히 포함 (타 필지/타 건물 제외)
+        const allowedPks = new Set(
+          titleList.map((it) => String(it.mgmBldrgstPk || '').trim()).filter(Boolean)
+        );
+        const allowedDongs = new Set(
+          titleList.map((it) => String(it.dongNm || '').trim()).filter(Boolean)
+        );
+        if (allowedPks.size > 0) {
+          const byPks = arr.filter((f: any) => allowedPks.has(String(f.mgmBldrgstPk || '').trim()));
+          if (byPks.length > 0) {
+            matchedFlrItems = byPks;
+          }
+        }
+        if (matchedFlrItems === arr && allowedDongs.size > 0) {
+          const byDongs = arr.filter((f: any) => allowedDongs.has(String(f.dongNm || '').trim()));
+          if (byDongs.length > 0) {
+            matchedFlrItems = byDongs;
+          }
+        }
+      } else if (chosenItem) {
+        // 만약 chosenItem이 특정되었고, 여러 건물의 층 정보가 섞여있다면
+        // chosenItem의 mgmBldrgstPk 또는 dongNm/bldNm과 일치하는 층만 정밀 필터링!
         const targetPk = String(chosenItem.mgmBldrgstPk || '').trim();
         const targetDongNm = String(chosenItem.dongNm || '').trim();
         const targetBldNm = String(chosenItem.bldNm || '').trim();
@@ -1002,7 +1280,7 @@ async function fetchBuildingLedgerFromGov(
       for (const candDong of dongCandidateList) {
         const exposUrl = `https://apis.data.go.kr/1613000/BldRgstHubService/getBrExposPubuseAreaInfo?serviceKey=${encodeURIComponent(
           apiKey
-        )}&sigunguCd=${sigunguCd}&bjdongCd=${bjdongCd}&platGbCd=${platGbCd}&bun=${activeBun}&ji=${activeJi}&dongNm=${encodeURIComponent(
+        )}&sigunguCd=${activeSigunguCd}&bjdongCd=${activeBjdongCd}&platGbCd=${activePlatGbCd}&bun=${activeBun}&ji=${activeJi}&dongNm=${encodeURIComponent(
           candDong
         )}&numOfRows=100&pageNo=1&_type=json`;
 
@@ -1029,7 +1307,7 @@ async function fetchBuildingLedgerFromGov(
                 for (let p = pStart; p < pStart + chunkSize && p <= maxPages; p++) {
                   const pUrl = `https://apis.data.go.kr/1613000/BldRgstHubService/getBrExposPubuseAreaInfo?serviceKey=${encodeURIComponent(
                     apiKey
-                  )}&sigunguCd=${sigunguCd}&bjdongCd=${bjdongCd}&platGbCd=${platGbCd}&bun=${activeBun}&ji=${activeJi}&dongNm=${encodeURIComponent(
+                  )}&sigunguCd=${activeSigunguCd}&bjdongCd=${activeBjdongCd}&platGbCd=${activePlatGbCd}&bun=${activeBun}&ji=${activeJi}&dongNm=${encodeURIComponent(
                     candDong
                   )}&numOfRows=100&pageNo=${p}&_type=json`;
                   chunkPromises.push(
@@ -1065,7 +1343,7 @@ async function fetchBuildingLedgerFromGov(
       if (bestItems.length === 0 && !targetDong) {
         const exposUrlAll = `https://apis.data.go.kr/1613000/BldRgstHubService/getBrExposPubuseAreaInfo?serviceKey=${encodeURIComponent(
           apiKey
-        )}&sigunguCd=${sigunguCd}&bjdongCd=${bjdongCd}&platGbCd=${platGbCd}&bun=${activeBun}&ji=${activeJi}&numOfRows=100&pageNo=1&_type=json`;
+        )}&sigunguCd=${activeSigunguCd}&bjdongCd=${activeBjdongCd}&platGbCd=${activePlatGbCd}&bun=${activeBun}&ji=${activeJi}&numOfRows=100&pageNo=1&_type=json`;
         const exposResAll = await fetch(exposUrlAll, { headers: { Accept: 'application/json' } });
         if (exposResAll.ok) {
           const exposDataAll = await exposResAll.json().catch(() => null);
@@ -1367,11 +1645,15 @@ async function fetchBuildingLedgerFromGov(
     height: parseFloat(chosenItem.heit) || 0,
     isViolation: chosenItem.vlRatEstmYn === 'Y',
     source: 'API',
-    message: isMatchedByRoad
+    message: resolvedFromAttachedJibun
+      ? `공공데이터포털(건축HUB) 부속지번→대표지번 자동 연동 완료 (대장 대표지번: ${resolvedRepresentativeJibun || `${Number(activeBun)}-${Number(activeJi)}`}${roadMatchSummary ? ` / ${roadMatchSummary}` : ''})`
+      : isMatchedByRoad
       ? `공공데이터포털(건축HUB) 도로명주소 기준 매칭 완료 (동일 지번 내 해당 건물 대장 자동 선별: ${roadMatchSummary})`
       : '공공데이터포털(국토교통부 건축HUB 오픈API) 실시간 100% 정밀 연동 완료',
     isMatchedByRoadAddress: isMatchedByRoad,
-    roadAddressMatchedBuilding: roadMatchSummary || undefined,
+    roadAddressMatchedBuilding: resolvedFromAttachedJibun
+      ? `${roadMatchSummary || cleanAddr} (대장 대표지번: ${resolvedRepresentativeJibun || `${Number(activeBun)}-${Number(activeJi)}`})`
+      : (roadMatchSummary || undefined),
     ownerName: '소유자(등기부/대장 실확인 필요)',
     ownerRegNo: '******-*******',
     ownershipChangeDate: approvalDate,
