@@ -48,6 +48,7 @@ import { KakaoAddressMap } from '../map/KakaoAddressMap';
 import { SharePropertyModal } from './SharePropertyModal';
 import { PhotoDownloadModal } from './PhotoDownloadModal';
 import { downloadSinglePhoto } from '@/lib/photoDownload';
+import { LocationCommercialModal } from '../analysis/LocationCommercialModal';
 
 interface PropertyDetailModalProps {
   property: PropertyItem | null;
@@ -68,6 +69,7 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
 }) => {
   const { currentUser, availableAgents, addCustomAgent } = useAuth();
   const [activePhotoIndex, setActivePhotoIndex] = useState(0);
+  const [isLocationAnalysisOpen, setIsLocationAnalysisOpen] = useState(false);
   const [isPhotoLightboxOpen, setIsPhotoLightboxOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
@@ -1130,6 +1132,17 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
 
           {/* 우측 조작 버튼 그룹: 모바일에서 절대 줄바꿈되거나 세로로 찌그러지지 않도록 shrink-0 및 whitespace-nowrap 적용 */}
           <div className="flex items-center justify-end gap-1.5 sm:gap-2 shrink-0 flex-wrap">
+            {/* 입지·상권 실시간 분석 버튼 */}
+            <button
+              type="button"
+              onClick={() => setIsLocationAnalysisOpen(true)}
+              title="이 매물 주소 기준으로 실시간 입지분석 및 상권분석 리포트를 조회합니다"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-black text-white bg-indigo-600 hover:bg-indigo-700 active:scale-95 rounded-lg transition-all shadow-xs whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Compass className="w-3.5 h-3.5 text-sky-200 shrink-0" />
+              <span>입지·상권 분석</span>
+            </button>
+
             {/* 판매완료 원클릭 토글 버튼 */}
             {canEdit && onPropertyUpdated && (
               property.status !== 'CONTRACTED' ? (
@@ -3696,6 +3709,16 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
           </div>
         </div>
       )}
+
+      {/* 실시간 입지분석 · 상권분석 모달 */}
+      <LocationCommercialModal
+        isOpen={isLocationAnalysisOpen}
+        onClose={() => setIsLocationAnalysisOpen(false)}
+        initialAddress={property.roadAddress || property.address || ''}
+        initialJibunAddress={property.jibunAddress || property.address || ''}
+        propertyTitle={titleName}
+        propertyType={property.propertyType}
+      />
 
       {/* 사진 업로드용 숨겨진 File Input */}
       <input

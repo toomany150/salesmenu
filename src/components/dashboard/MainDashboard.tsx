@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { Building2, Users, FileSpreadsheet } from 'lucide-react';
+import { Building2, Users, FileSpreadsheet, Compass } from 'lucide-react';
 import { CustomerItem, PropertyItem } from '@/lib/types';
 import { exportPropertiesToExcel, exportCustomersToExcel } from '@/lib/excelExport';
 import { Header } from '../layout/Header';
@@ -17,6 +17,7 @@ import { LoginModal } from '../auth/LoginModal';
 import { AdminLogModal } from '../auth/AdminLogModal';
 import { DataSyncModal } from '../common/DataSyncModal';
 import { StatsSummaryModal } from './StatsSummaryModal';
+import { LocationCommercialModal } from '../analysis/LocationCommercialModal';
 import { initKakao, AddressShareMode } from '@/lib/kakao';
 import { 
   getCustomProperties, 
@@ -125,6 +126,7 @@ const DashboardContent: React.FC = () => {
   const [isDataSyncOpen, setIsDataSyncOpen] = useState(false);
   const [isStatsModalOpen, setIsStatsModalOpen] = useState(false);
   const [statsModalTab, setStatsModalTab] = useState<'PROPERTIES' | 'CUSTOMERS'>('PROPERTIES');
+  const [isLocationAnalysisOpen, setIsLocationAnalysisOpen] = useState(false);
 
   // Init Kakao SDK on mount
   useEffect(() => {
@@ -1084,6 +1086,38 @@ const DashboardContent: React.FC = () => {
         </section>
 
         {/* ────────────────────────────────────────────────────────── */}
+        {/* 섹션 3-2. 🧭 독립 실시간 입지분석 · 상권분석 메뉴 */}
+        {/* ────────────────────────────────────────────────────────── */}
+        <section className="bg-gradient-to-r from-indigo-50 via-violet-50/70 to-sky-50/50 p-3.5 sm:p-4 rounded-2xl border-2 border-indigo-300/90 shadow-2xs">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <span className="p-2 rounded-xl bg-indigo-600 text-white shadow-2xs shrink-0 flex items-center justify-center">
+                <Compass className="w-4 h-4 text-sky-200" />
+              </span>
+              <div>
+                <span className="text-xs sm:text-sm font-extrabold text-indigo-950 block">
+                  실시간 입지분석 · 상권분석 (독립 주소 검색)
+                </span>
+                <span className="text-[11px] text-indigo-800">
+                  매물 미등록 주소도 주소만 입력하면 역세권·학군·생활인프라·소상공인 상권업소 분포·카톡/블로그 브리핑까지 즉시 분석합니다.
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsLocationAnalysisOpen(true)}
+                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs sm:text-sm font-black text-white bg-indigo-600 hover:bg-indigo-700 active:scale-95 rounded-xl shadow-md shadow-indigo-500/25 transition-all cursor-pointer"
+              >
+                <Compass className="w-4 h-4 text-sky-200" />
+                <span>주소로 입지·상권 분석하기</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        {/* ────────────────────────────────────────────────────────── */}
         {/* 섹션 4. 📋 매물현황과 고객현황 */}
         {/* ────────────────────────────────────────────────────────── */}
         <section className="bg-white p-3.5 sm:p-5 rounded-2xl border-2 border-slate-300 shadow-sm">
@@ -1418,6 +1452,12 @@ const DashboardContent: React.FC = () => {
         properties={properties}
         customers={customers}
         initialTab={statsModalTab}
+      />
+
+      {/* 9) 독립 주소 기반 실시간 입지분석 · 상권분석 모달 */}
+      <LocationCommercialModal
+        isOpen={isLocationAnalysisOpen}
+        onClose={() => setIsLocationAnalysisOpen(false)}
       />
 
     </div>
