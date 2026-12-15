@@ -17,6 +17,7 @@ interface GovAddressParams {
   bun: string;
   ji: string;
   roadAddress?: string;
+  fallbackRoadAddress?: string;
   jibunAddress?: string;
   buildingName?: string;
   targetDong?: string;
@@ -525,6 +526,7 @@ async function parseAddressToGovParams(address: string, detailAddress?: string, 
           bun,
           ji,
           roadAddress: doc.road_address?.address_name,
+          fallbackRoadAddress: doc.road_address?.address_name,
           jibunAddress: addr.address_name,
           buildingName: doc.road_address?.building_name || '',
           targetDong,
@@ -637,6 +639,8 @@ async function fetchBuildingLedgerFromGov(
 
   // 도로명 주소 기준 필터링에 사용할 도로명 사전 계산
   const effectiveRoadAddress = (params.roadAddress || '').trim() || (cleanAddr.includes('로') || cleanAddr.includes('길') ? cleanAddr : '');
+  // 지번만 입력했더라도 직접 조회가 0건일 때 부속지번->대표지번 역추적용으로 활용할 도로명
+  const discoveryRoadAddress = effectiveRoadAddress || (params.fallbackRoadAddress || '').trim();
 
   // 부속지번(getBrAtchJibunInfo) 교차 검증 헬퍼:
   // 후보 필지(cand)의 건축물대장에 원래 검색한 지번(sigunguCd/bjdongCd/bun/ji)이 부속지번으로 등록되어 있는지 확인하고,
@@ -715,8 +719,8 @@ async function fetchBuildingLedgerFromGov(
 
           // 1) 도로명 주소 정확/본번 일치 여부 확인
           let roadMatchedItems: any[] = [];
-          if (effectiveRoadAddress) {
-            const parts = parseRoadAddressParts(effectiveRoadAddress);
+          if (discoveryRoadAddress) {
+            const parts = parseRoadAddressParts(discoveryRoadAddress);
             if (parts && parts.roadName && parts.mainNo > 0) {
               roadMatchedItems = cArr.filter((it) => {
                 const newPlat = (it.newPlatPlc || '').replace(/\s+/g, ' ').trim();
@@ -775,7 +779,7 @@ async function fetchBuildingLedgerFromGov(
   // [1단계 다필지 자동 복구 - 동일 본번 대표지번 탐색]:
   // 카카오 지오코딩이 부속 필지(예: 주례로10번길 110 -> 주례동 519-53)를 반환하여 대장이 0건(item: [])인 경우,
   // 동일 본번(bun=0519, ji='')으로 표제부를 재조회하여 도로명 주소(또는 건물명)가 일치하는 대표 지번(예: 519-6)을 자동 탐색!
-  if (!hasRawItems(rawItems) && activeBun && (effectiveRoadAddress || params.buildingName)) {
+  if (!hasRawItems(rawItems) && activeBun && (discoveryRoadAddress || params.buildingName)) {
     try {
       const bunOnlyUrl = `https://apis.data.go.kr/1613000/BldRgstHubService/getBrTitleInfo?serviceKey=${encodeURIComponent(
         apiKey
@@ -790,8 +794,8 @@ async function fetchBuildingLedgerFromGov(
         const bunArr: any[] = Array.isArray(bunItems) ? bunItems : (bunItems ? [bunItems] : []);
         if (bunArr.length > 0) {
           let foundMatches: any[] = [];
-          if (effectiveRoadAddress) {
-            const roadRes = filterTitleListByRoadAddress(bunArr, effectiveRoadAddress);
+          if (discoveryRoadAddress) {
+            const roadRes = filterTitleListByRoadAddress(bunArr, discoveryRoadAddress);
             if (roadRes.isMatchedByRoad && roadRes.titleList.length > 0) {
               foundMatches = roadRes.titleList;
             }
@@ -825,11 +829,11 @@ async function fetchBuildingLedgerFromGov(
   // [2단계 다필지/부속지번 자동 복구 - 타 본번 대표지번 탐색 (카카오 동일 도로명 POI 역추적)]:
   // 예: 부산 사상구 사상로 254 -> 주소검색은 부속지번(괘법동 928-3)만 반환하지만,
   // 실제 건축물대장 대표지번은 다른 본번(괘법동 835-1)에 등록된 경우 동일 도로명 주소의 타 지번 후보를 추출하여 검증!
-  if (!hasRawItems(rawItems) && effectiveRoadAddress) {
+  if (!hasRawItems(rawItems) && discoveryRoadAddress) {
     try {
       const kakaoKey = process.env.NEXT_PUBLIC_KAKAO_JAVASCRIPT_KEY || process.env.NEXT_PUBLIC_KAKAO_MAP_KEY || 'ab4074f3fc327e405a625fc856bee022';
-      const targetParts = parseRoadAddressParts(effectiveRoadAddress);
-      const kwUrl = `https://dapi.kakao.com/v2/local/search/keyword.json?query=${encodeURIComponent(effectiveRoadAddress)}&size=15`;
+      const targetParts = parseRoadAddressParts(discoveryRoadAddress);
+      const kwUrl = `https://dapi.kakao.com/v2/local/search/keyword.json?query=${encodeURIComponent(discoveryRoadAddress)}&size=15`;
       const kwRes = await fetch(kwUrl, {
         headers: {
           Authorization: `KakaoAK ${kakaoKey}`,
@@ -882,7 +886,7 @@ async function fetchBuildingLedgerFromGov(
   // 국토부 getBrAtchJibunInfo에 현재 지번이 부속지번으로 등록된 진짜 대표지번을 100% 정확히 탐지!
   if (!hasRawItems(rawItems) && params.x && params.y) {
     try {
-      const parcelUrl = `https://api.vworld.kr/req/data?service=data&request=GetFeature&data=LP_PA_CBND_BUBUN&key=98A53FD9-F542-32C4-9589-78A54E531AF7&geomFilter=POINT(${encodeURIComponent(
+      const parcelUrl = `https://api.vworld.kr/req/data?service=data&request=GetFeature&data=LP_PA_CBND_BUBUN&key=98A53FD9-F542-32C4-9589-78A54E531AF7&domain=https://salesmenu.vercel.app&geomFilter=POINT(${encodeURIComponent(
         params.x
       )}%20${encodeURIComponent(params.y)})&buffer=25&format=json&size=20`;
       const pRes = await fetch(parcelUrl, { next: { revalidate: 86400 } });
