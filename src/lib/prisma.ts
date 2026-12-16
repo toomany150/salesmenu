@@ -24,7 +24,8 @@ function ensureDatabaseUrl(): string {
         optimizedUrl += optimizedUrl.includes('?') ? '&pgbouncer=true' : '?pgbouncer=true';
       }
       if (!optimizedUrl.includes('connection_limit=')) {
-        optimizedUrl += '&connection_limit=10';
+        // Vercel 서버리스 다중 인스턴스가 Supabase 무료 연결 한도를 포화시키지 않도록 안전하게 제한
+        optimizedUrl += isVercel ? '&connection_limit=3' : '&connection_limit=5';
       }
       if (!optimizedUrl.includes('pool_timeout=')) {
         optimizedUrl += '&pool_timeout=20';
@@ -106,7 +107,8 @@ export const prisma =
     log: process.env.NODE_ENV === 'development' ? ['error', 'warn'] : ['error'],
   });
 
-if (process.env.NODE_ENV !== 'production') globalForPrisma.prisma = prisma;
+// 프로덕션(Vercel warm 컨테이너)에서도 단일 PrismaClient 인스턴스 재사용하여 연결 풀 누수 방지
+globalForPrisma.prisma = prisma;
 
 /**
  * SQLite 데이터베이스 자가 치유(Self-healing) 및 누락 테이블/컬럼 자동 생성 함수
@@ -290,47 +292,63 @@ export async function ensureDatabaseSchema(force = false): Promise<void> {
         if (!existingDemandCols.has('maxPreferredAreaPy')) await prisma.$executeRawUnsafe(`ALTER TABLE "CustomerDemand" ADD COLUMN "maxPreferredAreaPy" REAL;`);
       } catch (colErr) {}
     } else {
-      // 4. PostgreSQL (Supabase / Production) 환경 누락 컬럼 개별 안전 보정
-      const pgQueries = [
-        `ALTER TABLE "StoreDetail" ADD COLUMN IF NOT EXISTS "isVacantStore" BOOLEAN DEFAULT false;`,
-        `ALTER TABLE "StoreDetail" ADD COLUMN IF NOT EXISTS "previousTenantLicenseRevoked" TEXT;`,
-        `ALTER TABLE "StoreDetail" ADD COLUMN IF NOT EXISTS "previousTenantBizRegRevoked" TEXT;`,
-        `ALTER TABLE "StoreDetail" ADD COLUMN IF NOT EXISTS "monthlyRevenue" DOUBLE PRECISION;`,
-        `ALTER TABLE "StoreDetail" ADD COLUMN IF NOT EXISTS "leaseStatusList" TEXT;`,
-        `ALTER TABLE "HouseDetail" ADD COLUMN IF NOT EXISTS "leaseStatusList" TEXT;`,
-        `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "canAccessAllData" BOOLEAN DEFAULT false;`,
-        `ALTER TABLE "Customer" ADD COLUMN IF NOT EXISTS "isPinned" BOOLEAN DEFAULT false;`,
-        `ALTER TABLE "Customer" ADD COLUMN IF NOT EXISTS "inflowPath" TEXT;`,
-        `ALTER TABLE "Customer" ADD COLUMN IF NOT EXISTS "gender" TEXT;`,
-        `ALTER TABLE "CustomerDemand" ADD COLUMN IF NOT EXISTS "residenceType" TEXT;`,
-        `ALTER TABLE "CustomerDemand" ADD COLUMN IF NOT EXISTS "moveOutPlanDate" TEXT;`,
-        `ALTER TABLE "CustomerDemand" ADD COLUMN IF NOT EXISTS "jeonseContractPeriod" TEXT;`,
-        `ALTER TABLE "CustomerDemand" ADD COLUMN IF NOT EXISTS "jeonseRemainingPeriod" TEXT;`,
-        `ALTER TABLE "CustomerDemand" ADD COLUMN IF NOT EXISTS "jeonseRenewalClaimUsed" TEXT;`,
-        `ALTER TABLE "CustomerDemand" ADD COLUMN IF NOT EXISTS "monthlyContractPeriod" TEXT;`,
-        `ALTER TABLE "CustomerDemand" ADD COLUMN IF NOT EXISTS "monthlyRemainingPeriod" TEXT;`,
-        `ALTER TABLE "CustomerDemand" ADD COLUMN IF NOT EXISTS "monthlyRenewalClaimUsed" TEXT;`,
-        `ALTER TABLE "CustomerDemand" ADD COLUMN IF NOT EXISTS "loanRequirement" TEXT;`,
-        `ALTER TABLE "CustomerDemand" ADD COLUMN IF NOT EXISTS "minPreferredArea" DOUBLE PRECISION;`,
-        `ALTER TABLE "CustomerDemand" ADD COLUMN IF NOT EXISTS "minPreferredAreaPy" DOUBLE PRECISION;`,
-        `ALTER TABLE "CustomerDemand" ADD COLUMN IF NOT EXISTS "maxPreferredArea" DOUBLE PRECISION;`,
-        `ALTER TABLE "CustomerDemand" ADD COLUMN IF NOT EXISTS "maxPreferredAreaPy" DOUBLE PRECISION;`,
-        `ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "propertyName" TEXT;`,
-        `ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "collateral" TEXT;`,
-        `ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "purchasePrice" TEXT;`,
-        `ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "currentMarketPrice" TEXT;`,
-        `ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "marketPriceBasis" TEXT;`,
-        `ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "ownerSameAsCustomer" BOOLEAN DEFAULT true;`,
-        `ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "ownerCustomerId" TEXT;`,
-        `ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "ownerName" TEXT;`,
-        `ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "ownerGender" TEXT;`,
-        `ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "ownerPhone" TEXT;`,
-        `ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "ownerCarrier" TEXT;`,
-        `ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "inflowPath" TEXT;`,
-        `ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "advertisingPlatforms" TEXT;`,
-        `ALTER TABLE "ApartmentDetail" ADD COLUMN IF NOT EXISTS "pyeongType" TEXT;`,
-      ];
-      await Promise.allSettled(pgQueries.map(q => prisma.$executeRawUnsafe(q)));
+      // 4. PostgreSQL (Supabase / Production) 환경:
+      // 매 콜드 스타트마다 37개의 ALTER TABLE을 병렬 실행하면 Property 테이블에 ACCESS EXCLUSIVE LOCK이 연속으로 걸려
+      // 일반 findUnique/SELECT/UPDATE 쿼리가 statement timeout(57014)으로 중단됩니다.
+      // 따라서 information_schema.columns 1회 읽기 조회 후 실제로 누락된 컬럼이 있을 때만 최소 실행합니다.
+      if (force) {
+        const existingCols = await prisma.$queryRawUnsafe<Array<{ table_name: string; column_name: string }>>(`
+          SELECT table_name, column_name
+          FROM information_schema.columns
+          WHERE table_schema = 'public'
+            AND table_name IN ('StoreDetail','HouseDetail','User','Customer','CustomerDemand','Property','ApartmentDetail')
+        `).catch(() => []);
+        const have = new Set(existingCols.map((c) => `${c.table_name}.${c.column_name}`));
+        const pgMigrations: Array<[string, string]> = [
+          ['StoreDetail.isVacantStore', `ALTER TABLE "StoreDetail" ADD COLUMN IF NOT EXISTS "isVacantStore" BOOLEAN DEFAULT false;`],
+          ['StoreDetail.previousTenantLicenseRevoked', `ALTER TABLE "StoreDetail" ADD COLUMN IF NOT EXISTS "previousTenantLicenseRevoked" TEXT;`],
+          ['StoreDetail.previousTenantBizRegRevoked', `ALTER TABLE "StoreDetail" ADD COLUMN IF NOT EXISTS "previousTenantBizRegRevoked" TEXT;`],
+          ['StoreDetail.monthlyRevenue', `ALTER TABLE "StoreDetail" ADD COLUMN IF NOT EXISTS "monthlyRevenue" DOUBLE PRECISION;`],
+          ['StoreDetail.leaseStatusList', `ALTER TABLE "StoreDetail" ADD COLUMN IF NOT EXISTS "leaseStatusList" TEXT;`],
+          ['HouseDetail.leaseStatusList', `ALTER TABLE "HouseDetail" ADD COLUMN IF NOT EXISTS "leaseStatusList" TEXT;`],
+          ['User.canAccessAllData', `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "canAccessAllData" BOOLEAN DEFAULT false;`],
+          ['Customer.isPinned', `ALTER TABLE "Customer" ADD COLUMN IF NOT EXISTS "isPinned" BOOLEAN DEFAULT false;`],
+          ['Customer.inflowPath', `ALTER TABLE "Customer" ADD COLUMN IF NOT EXISTS "inflowPath" TEXT;`],
+          ['Customer.gender', `ALTER TABLE "Customer" ADD COLUMN IF NOT EXISTS "gender" TEXT;`],
+          ['CustomerDemand.residenceType', `ALTER TABLE "CustomerDemand" ADD COLUMN IF NOT EXISTS "residenceType" TEXT;`],
+          ['CustomerDemand.moveOutPlanDate', `ALTER TABLE "CustomerDemand" ADD COLUMN IF NOT EXISTS "moveOutPlanDate" TEXT;`],
+          ['CustomerDemand.jeonseContractPeriod', `ALTER TABLE "CustomerDemand" ADD COLUMN IF NOT EXISTS "jeonseContractPeriod" TEXT;`],
+          ['CustomerDemand.jeonseRemainingPeriod', `ALTER TABLE "CustomerDemand" ADD COLUMN IF NOT EXISTS "jeonseRemainingPeriod" TEXT;`],
+          ['CustomerDemand.jeonseRenewalClaimUsed', `ALTER TABLE "CustomerDemand" ADD COLUMN IF NOT EXISTS "jeonseRenewalClaimUsed" TEXT;`],
+          ['CustomerDemand.monthlyContractPeriod', `ALTER TABLE "CustomerDemand" ADD COLUMN IF NOT EXISTS "monthlyContractPeriod" TEXT;`],
+          ['CustomerDemand.monthlyRemainingPeriod', `ALTER TABLE "CustomerDemand" ADD COLUMN IF NOT EXISTS "monthlyRemainingPeriod" TEXT;`],
+          ['CustomerDemand.monthlyRenewalClaimUsed', `ALTER TABLE "CustomerDemand" ADD COLUMN IF NOT EXISTS "monthlyRenewalClaimUsed" TEXT;`],
+          ['CustomerDemand.loanRequirement', `ALTER TABLE "CustomerDemand" ADD COLUMN IF NOT EXISTS "loanRequirement" TEXT;`],
+          ['CustomerDemand.minPreferredArea', `ALTER TABLE "CustomerDemand" ADD COLUMN IF NOT EXISTS "minPreferredArea" DOUBLE PRECISION;`],
+          ['CustomerDemand.minPreferredAreaPy', `ALTER TABLE "CustomerDemand" ADD COLUMN IF NOT EXISTS "minPreferredAreaPy" DOUBLE PRECISION;`],
+          ['CustomerDemand.maxPreferredArea', `ALTER TABLE "CustomerDemand" ADD COLUMN IF NOT EXISTS "maxPreferredArea" DOUBLE PRECISION;`],
+          ['CustomerDemand.maxPreferredAreaPy', `ALTER TABLE "CustomerDemand" ADD COLUMN IF NOT EXISTS "maxPreferredAreaPy" DOUBLE PRECISION;`],
+          ['Property.propertyName', `ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "propertyName" TEXT;`],
+          ['Property.collateral', `ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "collateral" TEXT;`],
+          ['Property.purchasePrice', `ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "purchasePrice" TEXT;`],
+          ['Property.currentMarketPrice', `ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "currentMarketPrice" TEXT;`],
+          ['Property.marketPriceBasis', `ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "marketPriceBasis" TEXT;`],
+          ['Property.ownerSameAsCustomer', `ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "ownerSameAsCustomer" BOOLEAN DEFAULT true;`],
+          ['Property.ownerCustomerId', `ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "ownerCustomerId" TEXT;`],
+          ['Property.ownerName', `ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "ownerName" TEXT;`],
+          ['Property.ownerGender', `ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "ownerGender" TEXT;`],
+          ['Property.ownerPhone', `ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "ownerPhone" TEXT;`],
+          ['Property.ownerCarrier', `ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "ownerCarrier" TEXT;`],
+          ['Property.inflowPath', `ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "inflowPath" TEXT;`],
+          ['Property.advertisingPlatforms', `ALTER TABLE "Property" ADD COLUMN IF NOT EXISTS "advertisingPlatforms" TEXT;`],
+          ['ApartmentDetail.pyeongType', `ALTER TABLE "ApartmentDetail" ADD COLUMN IF NOT EXISTS "pyeongType" TEXT;`],
+        ];
+        for (const [colKey, sql] of pgMigrations) {
+          if (!have.has(colKey)) {
+            await prisma.$executeRawUnsafe(sql).catch(() => {});
+          }
+        }
+      }
     }
 
     globalForPrisma.dbInitialized = true;
@@ -341,5 +359,7 @@ export async function ensureDatabaseSchema(force = false): Promise<void> {
   }
 }
 
-// 최초 임포트 시 비동기 1회 보정 실행
-ensureDatabaseSchema().catch(() => {});
+// 로컬 SQLite(file:) 환경에서만 최초 임포트 시 스키마 자동 보정 실행 (PostgreSQL 락 충돌 원천 차단)
+if (activeDbUrl.startsWith('file:')) {
+  ensureDatabaseSchema().catch(() => {});
+}

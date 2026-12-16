@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma, ensureDatabaseSchema } from '@/lib/prisma';
 import { INITIAL_PROPERTIES } from '@/lib/mockData';
 import { recordAccessLog, maskPhoneNumber } from '@/lib/auth';
-import { uploadMultipleBase64ToR2 } from '@/lib/r2';
+import { uploadMultipleBase64ToR2, deleteUrlsFromR2 } from '@/lib/r2';
 
 // 안전한 Date 파싱 헬퍼 (건축물대장의 " --" 등 무효 문자열로 인한 PrismaClientValidationError 원천 차단)
 function safeDate(val: any): Date | null {
@@ -447,9 +447,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 중복 매물번호 검사
+    // 중복 매물번호 검사 (경량 select로 타임아웃 원천 방지)
     const existing = await prisma.property.findUnique({
       where: { propertyNumber },
+      select: { id: true },
     });
     if (existing) {
       return NextResponse.json(
@@ -1090,9 +1091,28 @@ export async function PUT(request: NextRequest) {
       );
     }
 
+    const existingSelect = {
+      id: true,
+      propertyNumber: true,
+      address: true,
+      transactionType: true,
+      createdById: true,
+      managerName: true,
+      assignedAgents: true,
+      customerId: true,
+      receiptDate: true,
+      ownerSameAsCustomer: true,
+      ownerCustomerId: true,
+      ownerName: true,
+      ownerGender: true,
+      ownerPhone: true,
+      ownerCarrier: true,
+      images: true,
+    } as const;
+
     const existingProp = id
-      ? await prisma.property.findUnique({ where: { id } })
-      : await prisma.property.findUnique({ where: { propertyNumber } });
+      ? await prisma.property.findUnique({ where: { id }, select: existingSelect })
+      : await prisma.property.findUnique({ where: { propertyNumber }, select: existingSelect });
 
     if (!existingProp) {
       return NextResponse.json(
@@ -1179,6 +1199,79 @@ export async function PUT(request: NextRequest) {
         },
       });
       return NextResponse.json(formatPropertyOutput(updated));
+    }
+
+    // 사진(images) 단독 수정 시 초고속 Fast-Path 처리 (대표사진 지정·사진 추가/삭제·순서 이동 시 0.05초 즉시 반영 + 삭제된 R2 파일 자동 정리)
+    const isImagesOnly =
+      images !== undefined &&
+      body.advertisingPlatforms === undefined &&
+      !propertyType &&
+      !transactionType &&
+      price === undefined &&
+      !address &&
+      !status &&
+      !customerInput &&
+      deposit === undefined &&
+      monthlyRent === undefined &&
+      !apartmentDetail &&
+      !houseDetail &&
+      !storeDetail &&
+      !officeDetail &&
+      !factoryWarehouseDetail &&
+      !landDetail &&
+      consultationNotes === undefined &&
+      assignedAgents === undefined &&
+      managerName === undefined &&
+      ownerSameAsCustomer === undefined &&
+      ownerName === undefined;
+
+    if (isImagesOnly) {
+      let processedFastImages = images;
+      if (Array.isArray(images) && images.some((img: string) => typeof img === 'string' && img.startsWith('data:image/'))) {
+        try {
+          processedFastImages = await uploadMultipleBase64ToR2(images);
+        } catch (r2Err) {
+          console.warn('[R2 Server Upload Warning in PUT Fast-Path]', r2Err);
+        }
+      }
+
+      const serializedImages = Array.isArray(processedFastImages)
+        ? JSON.stringify(processedFastImages)
+        : (processedFastImages ?? null);
+
+      const updatedFast = await prisma.property.update({
+        where: { id: targetId },
+        data: { images: serializedImages },
+        select: { id: true, propertyNumber: true, images: true },
+      });
+
+      // 삭제된 R2 사진 파일 비동기 정리 (고아 파일 누적 방지)
+      try {
+        const oldImgs: string[] = existingProp.images ? JSON.parse(existingProp.images) : [];
+        const newImgSet = new Set(Array.isArray(processedFastImages) ? processedFastImages : []);
+        const removedUrls = Array.isArray(oldImgs)
+          ? oldImgs.filter((u) => typeof u === 'string' && u.startsWith('http') && !newImgSet.has(u))
+          : [];
+        if (removedUrls.length > 0) {
+          deleteUrlsFromR2(removedUrls).catch(() => {});
+        }
+      } catch {}
+
+      let parsedFastImages: string[] = [];
+      if (updatedFast.images) {
+        try {
+          const p = JSON.parse(updatedFast.images);
+          parsedFastImages = Array.isArray(p) ? p : [];
+        } catch {}
+      }
+
+      return NextResponse.json({
+        id: updatedFast.id,
+        propertyNumber: updatedFast.propertyNumber,
+        images: parsedFastImages,
+        photoCount: parsedFastImages.length,
+        allPhotosLoaded: true,
+      });
     }
 
     // 접수 고객 직접 입력 시 처리 (기존 연결 고객 100% 영구 보존 및 자가치유)
@@ -2100,11 +2193,23 @@ export async function DELETE(request: NextRequest) {
     let deletedAddress = '';
 
     try {
-      const prop = await prisma.property.findUnique({ where: { id } }).catch(() => null);
+      const prop = await prisma.property.findUnique({
+        where: { id },
+        select: { id: true, propertyNumber: true, address: true, images: true },
+      }).catch(() => null);
       if (prop) {
         deletedTargetNumber = prop.propertyNumber;
         deletedAddress = prop.address;
         await prisma.property.delete({ where: { id: prop.id } }).catch(() => null);
+        // 매물 삭제 시 R2 사진 파일도 함께 정리 (고아 파일 방지)
+        if (prop.images) {
+          try {
+            const delImgs = JSON.parse(prop.images);
+            if (Array.isArray(delImgs)) {
+              deleteUrlsFromR2(delImgs).catch(() => {});
+            }
+          } catch {}
+        }
       } else {
         const propByNumber = await prisma.property.findFirst({
           where: { propertyNumber: id },

@@ -1,4 +1,4 @@
-import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
 import crypto from 'crypto';
 
 const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
@@ -93,4 +93,33 @@ export async function uploadMultipleBase64ToR2(base64List: string[], folder: str
     return [];
   }
   return Promise.all(base64List.map((item) => uploadBase64ToR2(item, folder)));
+}
+
+/**
+ * 삭제된 사진의 Cloudflare R2 객체를 안전하게 정리합니다 (고아 파일 누적 방지).
+ * R2 퍼블릭 URL이 아닌 외부 URL이나 Base64는 무시하며, 실패해도 메인 저장 흐름을 막지 않습니다.
+ */
+export async function deleteUrlsFromR2(urls: string[]): Promise<void> {
+  if (!Array.isArray(urls) || urls.length === 0 || !publicUrl) return;
+  const client = getR2Client();
+  if (!client) return;
+
+  const prefix = `${publicUrl}/`;
+  const keys = urls
+    .filter((u): u is string => typeof u === 'string' && u.startsWith(prefix))
+    .map((u) => u.slice(prefix.length).split('?')[0])
+    .filter(Boolean);
+
+  if (keys.length === 0) return;
+
+  await Promise.allSettled(
+    keys.map((key) =>
+      client.send(
+        new DeleteObjectCommand({
+          Bucket: bucketName,
+          Key: key,
+        })
+      )
+    )
+  );
 }
