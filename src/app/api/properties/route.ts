@@ -622,7 +622,17 @@ export async function POST(request: NextRequest) {
 
     if (ownerCustomerId) {
       const ocExists = await prisma.customer.findUnique({ where: { id: ownerCustomerId } }).catch(() => null);
-      if (ocExists) finalOwnerCustomerId = ocExists.id;
+      if (ocExists) {
+        finalOwnerCustomerId = ocExists.id;
+        const ownerPatch: any = {};
+        if (finalOwnerName && finalOwnerName !== '등기부 소유자' && ocExists.name !== finalOwnerName) ownerPatch.name = finalOwnerName;
+        if (finalOwnerPhone && finalOwnerPhone !== '010-0000-0000' && ocExists.phone !== finalOwnerPhone) ownerPatch.phone = finalOwnerPhone;
+        if (finalOwnerCarrier && ocExists.carrier !== finalOwnerCarrier) ownerPatch.carrier = finalOwnerCarrier;
+        if (finalOwnerGender && (ocExists as any).gender !== finalOwnerGender) ownerPatch.gender = finalOwnerGender;
+        if (Object.keys(ownerPatch).length > 0) {
+          await prisma.customer.update({ where: { id: ocExists.id }, data: ownerPatch }).catch(() => {});
+        }
+      }
     }
 
     if (!finalOwnerCustomerId && (finalOwnerName || finalOwnerPhone)) {
@@ -1508,10 +1518,24 @@ export async function PUT(request: NextRequest) {
           });
         }
         if (existingOwnerCust) {
+          // 매물 수정에서 등기부상 소유자의 이름/연락처/통신사/성별이 변경되면 연결된 고객장(Customer) DB에도 즉시 동기화!
+          const ownerCustUpdateData: any = {};
+          if (finalOwnerName && finalOwnerName !== '등기부 소유자' && existingOwnerCust.name !== finalOwnerName) {
+            ownerCustUpdateData.name = finalOwnerName;
+          }
+          if (finalOwnerPhone && finalOwnerPhone !== '010-0000-0000' && existingOwnerCust.phone !== finalOwnerPhone) {
+            ownerCustUpdateData.phone = finalOwnerPhone;
+          }
+          if (finalOwnerCarrier !== null && finalOwnerCarrier !== undefined && existingOwnerCust.carrier !== finalOwnerCarrier) {
+            ownerCustUpdateData.carrier = finalOwnerCarrier;
+          }
           if (finalOwnerGender && existingOwnerCust.gender !== finalOwnerGender) {
+            ownerCustUpdateData.gender = finalOwnerGender;
+          }
+          if (Object.keys(ownerCustUpdateData).length > 0) {
             await prisma.customer.update({
               where: { id: existingOwnerCust.id },
-              data: { gender: finalOwnerGender },
+              data: ownerCustUpdateData,
             }).catch(() => {});
           }
           finalOwnerCustomerId = existingOwnerCust.id;
