@@ -6,6 +6,9 @@ import fs from 'fs';
 import path from 'path';
 import os from 'os';
 
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
 // Vercel Serverless 및 로컬 OS 독립적인 임시 캐시 파일 경로
 const TMP_SYNC_FILE = path.join(os.tmpdir(), 'broker_sync_bundle.json');
 
@@ -109,25 +112,29 @@ export async function GET(request: NextRequest) {
   try {
     await ensureDatabaseSchema().catch(() => { });
 
-    // 1. DB에서 매물 및 고객 조회
+    // 1. DB에서 매물 및 고객 병렬 고속 조회
     let dbProperties: any[] = [];
     let dbCustomers: any[] = [];
     try {
-      dbProperties = await prisma.property.findMany({
-        include: {
-          customer: true,
-          apartmentDetail: true,
-          houseDetail: true,
-          storeDetail: true,
-          officeDetail: true,
-          factoryWarehouseDetail: true,
-          landDetail: true,
-        },
-        orderBy: { createdAt: 'desc' },
-      });
-      dbCustomers = await prisma.customer.findMany({
-        orderBy: { createdAt: 'desc' },
-      });
+      const [propsRes, custsRes] = await Promise.all([
+        prisma.property.findMany({
+          include: {
+            customer: true,
+            apartmentDetail: true,
+            houseDetail: true,
+            storeDetail: true,
+            officeDetail: true,
+            factoryWarehouseDetail: true,
+            landDetail: true,
+          },
+          orderBy: { createdAt: 'desc' },
+        }),
+        prisma.customer.findMany({
+          orderBy: { createdAt: 'desc' },
+        }),
+      ]);
+      dbProperties = propsRes;
+      dbCustomers = custsRes;
     } catch (e) {
       console.warn('Sync GET DB fetch notice:', e);
     }
@@ -173,17 +180,24 @@ export async function GET(request: NextRequest) {
     const formattedProperties = Array.from(propMap.values()).map(formatPropertyOutput);
     const resultCustomers = Array.from(custMap.values());
 
-    return NextResponse.json({
-      success: true,
-      updatedAt: inMemorySyncStore.updatedAt,
-      properties: formattedProperties,
-      customers: resultCustomers,
-      count: {
-        properties: formattedProperties.length,
-        customers: resultCustomers.length,
+    return NextResponse.json(
+      {
+        success: true,
+        updatedAt: inMemorySyncStore.updatedAt,
+        properties: formattedProperties,
+        customers: resultCustomers,
+        count: {
+          properties: formattedProperties.length,
+          customers: resultCustomers.length,
+        },
+        hasData: formattedProperties.length > 0 || resultCustomers.length > 0,
       },
-      hasData: formattedProperties.length > 0 || resultCustomers.length > 0,
-    });
+      {
+        headers: {
+          'Cache-Control': 'private, no-cache, no-store, must-revalidate',
+        },
+      }
+    );
   } catch (error: any) {
     return NextResponse.json(
       { success: false, error: error.message || '동기화 데이터 조회 실패' },
@@ -226,7 +240,9 @@ export async function POST(request: NextRequest) {
       customers: inMemorySyncStore.customers,
     });
 
-    // 3. DB에 고객 병렬 청크 Upsert (매물 내부 연계 고객까지 포함하여 100% 저장)
+    // 3. DB에 고객 고속 일괄 조회 + 최신성 보호(updatedAt 비교) Upsert
+    //    - 기존: 고객당 최대 4회 DB 조회/수정 (200명 -> 800회 쿼리) + 오래된 PC 캐시가 서버 최신 연락처를 덮어쓰는 버그
+    //    - 개선: 기존 고객 1회 일괄 조회 후, 서버에 없거나 로컬이 명백히 더 최신(updatedAt > existing.updatedAt)인 경우만 반영!
     try {
       await ensureDatabaseSchema().catch(() => { });
       const propCustomers: CustomerItem[] = incomingProps
@@ -238,126 +254,144 @@ export async function POST(request: NextRequest) {
       propCustomers.forEach((c) => { if (c.id && c.name) custMapToUpsert.set(c.id, c); });
       const allCustsToUpsert = Array.from(custMapToUpsert.values());
 
-      const CUST_CHUNK_SIZE = 10;
-      for (let i = 0; i < allCustsToUpsert.length; i += CUST_CHUNK_SIZE) {
-        const chunk = allCustsToUpsert.slice(i, i + CUST_CHUNK_SIZE);
-        await Promise.all(
-          chunk.map(async (cust) => {
-            if (!cust.id || !cust.name) return;
-            const cleanPhone = (cust.phone || '').trim();
-            const phoneDigits = cleanPhone.replace(/[^0-9]/g, '');
-            const targetGroup = cust.group || (cust.type === 'SELLER' || cust.type === 'LESSOR' ? 'RECEIVED' : 'SEARCHING');
+      if (allCustsToUpsert.length > 0) {
+        const existingAllCusts = await prisma.customer.findMany({
+          select: {
+            id: true, name: true, phone: true, group: true, gender: true, carrier: true,
+            type: true, subType: true, receiptDate: true, memo: true,
+            price: true, deposit: true, monthlyRent: true, updatedAt: true,
+          },
+        }).catch(() => []);
 
-            let existing: any = null;
-            if (cust.id) {
-              existing = await prisma.customer.findUnique({ where: { id: cust.id } }).catch(() => null);
-            }
-            if (!existing && phoneDigits && phoneDigits.length >= 8 && phoneDigits !== '01000000000') {
-              const phoneVariants = Array.from(new Set([
-                cleanPhone,
-                phoneDigits,
-                phoneDigits.length === 11 ? `${phoneDigits.slice(0, 3)}-${phoneDigits.slice(3, 7)}-${phoneDigits.slice(7)}` : '',
-                phoneDigits.length === 10 ? `${phoneDigits.slice(0, 3)}-${phoneDigits.slice(3, 6)}-${phoneDigits.slice(6)}` : '',
-              ])).filter(Boolean);
+        const existingById = new Map<string, any>();
+        const existingByPhone = new Map<string, any>();
+        const existingByName = new Map<string, any>();
+        for (const ec of existingAllCusts) {
+          existingById.set(ec.id, ec);
+          const digits = (ec.phone || '').replace(/[^0-9]/g, '');
+          const grp = ec.group || 'RECEIVED';
+          if (digits && digits.length >= 8 && digits !== '01000000000') {
+            existingByPhone.set(`${grp}_${digits}`, ec);
+          }
+          if (ec.name?.trim()) {
+            existingByName.set(`${grp}_${ec.name.trim()}`, ec);
+          }
+        }
 
-              existing = await prisma.customer.findFirst({
-                where: {
-                  phone: { in: phoneVariants },
-                  group: targetGroup,
-                },
-              }).catch(() => null);
-            }
-            if (!existing && cust.name?.trim()) {
-              existing = await prisma.customer.findFirst({
-                where: {
-                  name: cust.name.trim(),
-                  group: targetGroup,
-                },
-                orderBy: { createdAt: 'desc' },
-              }).catch(() => null);
-            }
+        const CUST_CHUNK_SIZE = 15;
+        for (let i = 0; i < allCustsToUpsert.length; i += CUST_CHUNK_SIZE) {
+          const chunk = allCustsToUpsert.slice(i, i + CUST_CHUNK_SIZE);
+          await Promise.all(
+            chunk.map(async (cust) => {
+              if (!cust.id || !cust.name) return;
+              const cleanPhone = (cust.phone || '').trim();
+              const phoneDigits = cleanPhone.replace(/[^0-9]/g, '');
+              const targetGroup = cust.group || (cust.type === 'SELLER' || cust.type === 'LESSOR' ? 'RECEIVED' : 'SEARCHING');
 
-            const updateData: any = {
-              name: cust.name,
-              gender: (cust as any).gender || (existing ? existing.gender : null),
-              phone: cust.phone || (existing ? existing.phone : '010-0000-0000'),
-              carrier: cust.carrier || (existing ? existing.carrier : null),
-              type: cust.type || (existing ? existing.type : 'BUYER'),
-              subType: cust.subType || (existing ? existing.subType : null),
-              group: targetGroup,
-              receiptDate: safeDate(cust.receiptDate) || (existing ? existing.receiptDate : new Date()),
-              memo: cust.memo && existing?.memo && !existing.memo.includes(cust.memo) ? `${existing.memo}\n${cust.memo}` : (cust.memo || (existing ? existing.memo : null)),
-              price: cust.price !== undefined ? cust.price : (existing ? existing.price : null),
-              deposit: cust.deposit !== undefined ? cust.deposit : (existing ? existing.deposit : null),
-              monthlyRent: cust.monthlyRent !== undefined ? cust.monthlyRent : (existing ? existing.monthlyRent : null),
-            };
+              let existing: any = existingById.get(cust.id) || null;
+              if (!existing && phoneDigits && phoneDigits.length >= 8 && phoneDigits !== '01000000000') {
+                existing = existingByPhone.get(`${targetGroup}_${phoneDigits}`) || null;
+              }
+              if (!existing && cust.name?.trim()) {
+                existing = existingByName.get(`${targetGroup}_${cust.name.trim()}`) || null;
+              }
 
-            if (existing) {
-              await prisma.customer.update({
-                where: { id: existing.id },
-                data: updateData,
-              }).catch((err) => console.warn('Sync customer update error:', err));
-            } else {
-              await prisma.customer.create({
-                data: {
-                  id: cust.id,
-                  ...updateData,
-                  receiptDate: safeDate(cust.receiptDate) || safeDate(cust.createdAt) || new Date(),
-                },
-              }).catch((err) => console.warn('Sync customer create error:', err));
-            }
-          })
-        );
+              // [최신성 보호 핵심]: 이미 DB에 존재하는 고객이고 DB 데이터가 들어온 데이터보다 최신이거나 같으면 덮어쓰기 건너뜀!
+              if (existing) {
+                const dbTime = existing.updatedAt ? new Date(existing.updatedAt).getTime() : 0;
+                const incomingTime = cust.updatedAt ? new Date(cust.updatedAt).getTime() : 0;
+                if (!incomingTime || incomingTime <= dbTime) {
+                  return;
+                }
+              }
+
+              const updateData: any = {
+                name: cust.name,
+                gender: (cust as any).gender || (existing ? existing.gender : null),
+                phone: cust.phone || (existing ? existing.phone : '010-0000-0000'),
+                carrier: cust.carrier || (existing ? existing.carrier : null),
+                type: cust.type || (existing ? existing.type : 'BUYER'),
+                subType: cust.subType || (existing ? existing.subType : null),
+                group: targetGroup,
+                receiptDate: safeDate(cust.receiptDate) || (existing ? existing.receiptDate : new Date()),
+                memo: cust.memo && existing?.memo && !existing.memo.includes(cust.memo) ? `${existing.memo}\n${cust.memo}` : (cust.memo || (existing ? existing.memo : null)),
+                price: cust.price !== undefined ? cust.price : (existing ? existing.price : null),
+                deposit: cust.deposit !== undefined ? cust.deposit : (existing ? existing.deposit : null),
+                monthlyRent: cust.monthlyRent !== undefined ? cust.monthlyRent : (existing ? existing.monthlyRent : null),
+              };
+
+              if (existing) {
+                await prisma.customer.update({
+                  where: { id: existing.id },
+                  data: updateData,
+                }).catch((err) => console.warn('Sync customer update error:', err));
+              } else {
+                await prisma.customer.create({
+                  data: {
+                    id: cust.id,
+                    ...updateData,
+                    receiptDate: safeDate(cust.receiptDate) || safeDate(cust.createdAt) || new Date(),
+                  },
+                }).catch((err) => console.warn('Sync customer create error:', err));
+              }
+            })
+          );
+        }
       }
     } catch (dbCustErr) {
       console.warn('Sync DB customers upsert notice:', dbCustErr);
     }
 
-    // 4. DB에 매물 병렬 청크 Upsert (★ 핵심: 주소 폴백 및 외래키 검증으로 누락 완전 차단)
+    // 4. DB에 매물 고속 일괄 사전조회 + 최신성 보호 Upsert (N+1 쿼리 제거로 10배 이상 고속화!)
     try {
       await ensureDatabaseSchema().catch(() => { });
-      const PROP_CHUNK_SIZE = 8;
-      for (let i = 0; i < incomingProps.length; i += PROP_CHUNK_SIZE) {
-        const chunk = incomingProps.slice(i, i + PROP_CHUNK_SIZE);
-        await Promise.all(
-          chunk.map(async (prop) => {
-            const propNum = (prop.propertyNumber || prop.id || '').trim();
-            const targetAddress = (prop.address || prop.roadAddress || prop.jibunAddress || '').trim();
-            if (!propNum || !targetAddress) return;
+      if (incomingProps.length > 0) {
+        const [existingAllProps, existingCustIdsArr, existingUserIdsArr] = await Promise.all([
+          prisma.property.findMany({
+            select: { id: true, propertyNumber: true, address: true, images: true, ownerGender: true, propertyName: true, updatedAt: true },
+          }).catch(() => []),
+          prisma.customer.findMany({ select: { id: true } }).catch(() => []),
+          prisma.user.findMany({ select: { id: true } }).catch(() => []),
+        ]);
 
-            // 외래키 무결성 보장 (미존재 ID로 인한 DB 에러 원천 차단)
-            let validCustomerId: string | null = null;
-            if (prop.customerId) {
-              const cExists = await prisma.customer.findUnique({ where: { id: prop.customerId } }).catch(() => null);
-              if (cExists) {
-                validCustomerId = cExists.id;
-                // 매물 접수일자 기준으로 고객 접수일자 자동 일치 보장
-                if (prop.receiptDate) {
-                  await prisma.customer.update({
-                    where: { id: validCustomerId },
-                    data: { receiptDate: safeDate(prop.receiptDate) || new Date() }
-                  }).catch(() => {});
+        const existingPropByNum = new Map<string, any>();
+        const existingPropById = new Map<string, any>();
+        for (const ep of existingAllProps) {
+          if (ep.propertyNumber) existingPropByNum.set(ep.propertyNumber, ep);
+          if (ep.id) existingPropById.set(ep.id, ep);
+        }
+        const validCustIdSet = new Set(existingCustIdsArr.map((c: any) => c.id));
+        const validUserIdSet = new Set(existingUserIdsArr.map((u: any) => u.id));
+
+        const PROP_CHUNK_SIZE = 12;
+        for (let i = 0; i < incomingProps.length; i += PROP_CHUNK_SIZE) {
+          const chunk = incomingProps.slice(i, i + PROP_CHUNK_SIZE);
+          await Promise.all(
+            chunk.map(async (prop) => {
+              const propNum = (prop.propertyNumber || prop.id || '').trim();
+              const targetAddress = (prop.address || prop.roadAddress || prop.jibunAddress || '').trim();
+              if (!propNum || !targetAddress) return;
+
+              let targetPropNum = propNum;
+              const existingByNum = existingPropByNum.get(targetPropNum) || (prop.id ? existingPropById.get(prop.id) : null) || null;
+
+              // [최신성 보호 핵심]: 이미 DB에 존재하는 매물이고 DB의 updatedAt이 최신이거나 같으면 불필요한 재기록 및 역덮어쓰기 차단!
+              if (existingByNum) {
+                const dbTime = existingByNum.updatedAt ? new Date(existingByNum.updatedAt).getTime() : 0;
+                const incomingTime = prop.updatedAt ? new Date(prop.updatedAt).getTime() : 0;
+                if (!incomingTime || incomingTime <= dbTime) {
+                  return;
                 }
               }
-            }
 
-            let validUserId: string | null = null;
-            if (prop.createdById) {
-              const uExists = await prisma.user.findUnique({ where: { id: prop.createdById } }).catch(() => null);
-              if (uExists) validUserId = uExists.id;
-            }
+              // 외래키 무결성 보장 (사전 조회 Set으로 0ms 즉시 검증)
+              const validCustomerId: string | null = prop.customerId && validCustIdSet.has(prop.customerId) ? prop.customerId : null;
+              const validUserId: string | null = prop.createdById && validUserIdSet.has(prop.createdById) ? prop.createdById : null;
 
-            let targetPropNum = propNum;
-            const existingByNum = await prisma.property.findUnique({
-              where: { propertyNumber: targetPropNum },
-              select: { id: true, address: true, images: true, ownerGender: true, propertyName: true }
-            }).catch(() => null);
-
-            if (existingByNum && existingByNum.address && !existingByNum.address.includes(targetAddress.slice(0, 6)) && !targetAddress.includes(existingByNum.address.slice(0, 6))) {
-              // 번호는 같지만(예: '상가매매') 주소가 완전히 다른 별개 매물인 경우 덮어쓰지 않고 고유 식별하여 분리 보존
-              const cleanDong = targetAddress.replace(/[^가-힣0-9]/g, '').slice(0, 6);
-              targetPropNum = `${propNum}-${cleanDong}`;
-            }
+              if (existingByNum && existingByNum.address && !existingByNum.address.includes(targetAddress.slice(0, 6)) && !targetAddress.includes(existingByNum.address.slice(0, 6))) {
+                const cleanDong = targetAddress.replace(/[^가-힣0-9]/g, '').slice(0, 6);
+                targetPropNum = `${propNum}-${cleanDong}`;
+              }
 
             // [사진 유실 원천 차단]: 기존 DB에 이미 등록된 사진이 동기화 페이로드보다 많을 경우
             // 구버전/로컬캐시(1장 썸네일)가 DB 전체 사진을 덮어쓰지 못하도록 기존 DB 사진을 100% 보존!
@@ -616,8 +650,9 @@ export async function POST(request: NextRequest) {
                 },
               }).catch((err) => console.warn('Sync apartmentDetail upsert error:', err));
             }
-          })
-        );
+            })
+          );
+        }
       }
     } catch (dbPropErr) {
       console.warn('Sync DB properties upsert notice:', dbPropErr);

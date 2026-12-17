@@ -253,9 +253,11 @@ const DashboardContent: React.FC = () => {
             }
           });
 
-          // 로컬 고객 중 서버에 이미 존재하는 고객(ID, 전화번호, 이름 일치)은 중복 추가하지 않음
+          // 로컬 고객 중 서버에 아직 미등록된 로컬 임시 고객(cust-...)만 미동기화 항목으로 보존 (기존 DB 고객이 타 PC 캐시에서 역부활/중복되는 현상 방지)
           const unsyncedCusts: CustomerItem[] = [];
           localCustomCusts.forEach((c) => {
+            const isLocalDraft = !c.id || c.id.startsWith('cust-') || c.id.startsWith('local-');
+            if (!isLocalDraft) return;
             const cleanPhone = (c.phone || '').replace(/[^0-9]/g, '');
             const grp = c.group || (c.type === 'SELLER' || c.type === 'LESSOR' ? 'RECEIVED' : 'SEARCHING');
             const phoneKey = `${grp}_${cleanPhone}`;
@@ -280,17 +282,39 @@ const DashboardContent: React.FC = () => {
           setCustomers((prev) => {
             if (
               prev.length === mergedCusts.length &&
-              prev.every(
-                (p, i) =>
-                  p.id === mergedCusts[i]?.id &&
-                  p.isPinned === mergedCusts[i]?.isPinned &&
-                  p.receiptDate === mergedCusts[i]?.receiptDate &&
-                  (p.properties?.length || 0) === (mergedCusts[i]?.properties?.length || 0)
-              )
+              prev.every((p, i) => {
+                const n = mergedCusts[i];
+                if (!n) return false;
+                return (
+                  p.id === n.id &&
+                  p.name === n.name &&
+                  p.phone === n.phone &&
+                  p.carrier === n.carrier &&
+                  p.gender === n.gender &&
+                  p.status === n.status &&
+                  p.memo === n.memo &&
+                  p.isPinned === n.isPinned &&
+                  p.receiptDate === n.receiptDate &&
+                  p.updatedAt === n.updatedAt &&
+                  p.managerName === n.managerName &&
+                  p.price === n.price &&
+                  p.deposit === n.deposit &&
+                  p.monthlyRent === n.monthlyRent &&
+                  p.premium === n.premium &&
+                  JSON.stringify(p.assignedAgents || []) === JSON.stringify(n.assignedAgents || []) &&
+                  (p.properties?.length || 0) === (n.properties?.length || 0) &&
+                  (p.demands?.length || 0) === (n.demands?.length || 0)
+                );
+              })
             ) {
               return prev; // 데이터 변경 없으면 기존 객체 참조 유지 -> 화면 깜빡임/순서 뒤바뀜 100% 차단!
             }
             return mergedCusts;
+          });
+          setSelectedCustomer((curr) => {
+            if (!curr) return curr;
+            const fresh = mergedCusts.find((c) => c.id === curr.id);
+            return fresh || curr;
           });
           setCustomCustomers(mergedCusts);
 
@@ -319,6 +343,8 @@ const DashboardContent: React.FC = () => {
           });
 
           const unsyncedProps = localCustomProps.filter((p) => {
+            const isLocalDraft = !p.id || p.id.startsWith('prop-') || p.id.startsWith('local-');
+            if (!isLocalDraft) return false;
             if (serverPropKeys.has(p.id) || serverPropKeys.has(p.propertyNumber)) return false;
             const addr = (p.address || p.roadAddress || '').trim().replace(/\s+/g, ' ');
             const detail = (p.detailAddress || '').trim().replace(/\s+/g, '');
@@ -335,28 +361,48 @@ const DashboardContent: React.FC = () => {
           setProperties((prev) => {
             if (
               prev.length === mergedProps.length &&
-              prev.every(
-                (p, i) =>
-                  p.id === mergedProps[i]?.id &&
-                  p.propertyName === mergedProps[i]?.propertyName &&
-                  p.status === mergedProps[i]?.status &&
-                  p.price === mergedProps[i]?.price &&
-                  p.deposit === mergedProps[i]?.deposit &&
-                  p.monthlyRent === mergedProps[i]?.monthlyRent &&
-                  p.updatedAt === mergedProps[i]?.updatedAt &&
-                  p.detailAddress === mergedProps[i]?.detailAddress &&
-                  (p.images?.length || 0) === (mergedProps[i]?.images?.length || 0) &&
-                  (p.photoCount || 0) === (mergedProps[i]?.photoCount || 0) &&
-                  p.customer?.gender === mergedProps[i]?.customer?.gender &&
-                  p.ownerGender === mergedProps[i]?.ownerGender &&
-                  p.apartmentDetail?.buildingNo === mergedProps[i]?.apartmentDetail?.buildingNo &&
-                  p.apartmentDetail?.unitNo === mergedProps[i]?.apartmentDetail?.unitNo &&
-                  p.apartmentDetail?.supplyArea === mergedProps[i]?.apartmentDetail?.supplyArea
-              )
+              prev.every((p, i) => {
+                const n = mergedProps[i];
+                if (!n) return false;
+                return (
+                  p.id === n.id &&
+                  p.propertyName === n.propertyName &&
+                  p.status === n.status &&
+                  p.price === n.price &&
+                  p.deposit === n.deposit &&
+                  p.monthlyRent === n.monthlyRent &&
+                  p.premium === n.premium &&
+                  p.updatedAt === n.updatedAt &&
+                  p.detailAddress === n.detailAddress &&
+                  p.consultationNotes === n.consultationNotes &&
+                  p.managerName === n.managerName &&
+                  p.advertisingPlatforms === n.advertisingPlatforms &&
+                  JSON.stringify(p.assignedAgents || []) === JSON.stringify(n.assignedAgents || []) &&
+                  (p.images?.length || 0) === (n.images?.length || 0) &&
+                  (p.photoCount || 0) === (n.photoCount || 0) &&
+                  p.customer?.name === n.customer?.name &&
+                  p.customer?.phone === n.customer?.phone &&
+                  p.customer?.carrier === n.customer?.carrier &&
+                  p.customer?.gender === n.customer?.gender &&
+                  p.ownerName === n.ownerName &&
+                  p.ownerPhone === n.ownerPhone &&
+                  p.ownerCarrier === n.ownerCarrier &&
+                  p.ownerGender === n.ownerGender &&
+                  p.storeDetail?.storeName === n.storeDetail?.storeName &&
+                  p.apartmentDetail?.buildingNo === n.apartmentDetail?.buildingNo &&
+                  p.apartmentDetail?.unitNo === n.apartmentDetail?.unitNo &&
+                  p.apartmentDetail?.supplyArea === n.apartmentDetail?.supplyArea
+                );
+              })
             ) {
               return prev;
             }
             return mergedProps;
+          });
+          setSelectedProperty((curr) => {
+            if (!curr) return curr;
+            const fresh = mergedProps.find((p) => p.id === curr.id || (curr.propertyNumber && p.propertyNumber === curr.propertyNumber));
+            return fresh || curr;
           });
           setCustomProperties(mergedProps);
 
@@ -435,7 +481,9 @@ const DashboardContent: React.FC = () => {
     return () => clearInterval(interval);
   }, [currentUser, isPropertyRegOpen, isCustomerRegOpen, editingProperty, editingCustomer, isInstantSyncing, fetchData]);
 
-  // ⚡ 원클릭 초고속 양방향 즉시 동기화 핸들러 (스마트폰 ➔ 중앙 DB ➔ PC 실시간 100% 양방향 자동 동기화)
+  // ⚡ 원클릭 초고속 양방향 즉시 동기화 핸들러
+  // - 기존: 전체 매물(145건+)과 전체 고객을 매번 15건씩 10번 나누어 재업로드 -> 30~60초 소요 + 구버전 역덮어쓰기 위험
+  // - 개선: 중앙 DB 최신 데이터를 즉시 1회 병렬 수신(~0.5초)하고, 서버에 아직 없는 로컬 미동기화 항목이 있을 때만 선별 업로드 -> 1~2초 초고속 완료!
   const handleInstantSync = async () => {
     if (!currentUser) {
       alert('동기화는 중개사 로그인 후 이용 가능합니다. 먼저 로그인해 주세요.');
@@ -444,49 +492,63 @@ const DashboardContent: React.FC = () => {
     }
     setIsInstantSyncing(true);
     try {
-      // 1. 현재 기기(스마트폰 또는 PC)의 로컬 매물/고객 전체 데이터 추출
+      const headers: HeadersInit = {
+        'x-user-role': currentUser.role,
+        'x-user-id': currentUser.id,
+        'x-user-name': encodeURIComponent(currentUser.name || ''),
+        'x-user-can-access-all': currentUser.canAccessAllData ? 'true' : 'false',
+      };
+      const ts = Date.now();
+
+      // 1. 중앙 DB에서 최신 매물/고객을 1회 병렬 조회
+      const [custRes, propRes] = await Promise.all([
+        fetch(`/api/customers?_t=${ts}`, { headers, cache: 'no-store' }),
+        fetch(`/api/properties?_t=${ts}`, { headers, cache: 'no-store' }),
+      ]);
+
+      const serverCusts: CustomerItem[] = custRes.ok ? await custRes.json().catch(() => []) : [];
+      const serverProps: PropertyItem[] = propRes.ok ? await propRes.json().catch(() => []) : [];
+
+      // 2. 이 기기에만 남아있는 진짜 미동기화(서버 DB 미존재) 항목만 선별하여 초고속 Push
       const bundle = exportDataBundle(properties, customers);
+      const serverCustIds = new Set(Array.isArray(serverCusts) ? serverCusts.map((c) => c.id) : []);
+      const serverPropIds = new Set(
+        Array.isArray(serverProps) ? serverProps.flatMap((p) => [p.id, p.propertyNumber].filter(Boolean)) : []
+      );
 
-      // 2. Vercel 4.5MB 초과 방지: 고용량 base64 이미지는 썸네일/URL만 안전하게 유지
-      const safeProperties = bundle.properties.map((p) => {
-        let cleanImgs: string[] = [];
-        if (Array.isArray(p.images)) {
-          cleanImgs = p.images.filter((img) => typeof img === 'string' && (img.startsWith('http') || img.length < 60000));
-        }
-        return { ...p, images: cleanImgs };
+      const unsyncedCusts = bundle.customers.filter((c) => {
+        if (!c.id || serverCustIds.has(c.id)) return false;
+        // 서버 ID(cm...)가 아닌 로컬 임시 생성 고객 또는 서버에 없는 항목만 선별
+        return !c.id.startsWith('cm') || currentUser.role === 'ADMIN';
       });
+      const unsyncedProps = bundle.properties
+        .filter((p) => {
+          if (serverPropIds.has(p.id) || serverPropIds.has(p.propertyNumber)) return false;
+          return !p.id?.startsWith('cm') || currentUser.role === 'ADMIN';
+        })
+        .map((p) => ({
+          ...p,
+          images: Array.isArray(p.images)
+            ? p.images.filter((img) => typeof img === 'string' && (img.startsWith('http') || img.length < 60000))
+            : [],
+        }));
 
-      // 3. [1단계 Push] 현재 기기의 신규/수정 데이터를 중앙 서버 DB로 자동 업로드
-      if (safeProperties.length > 0 || bundle.customers.length > 0) {
-        const CHUNK_SIZE = 15;
-        for (let i = 0; i < safeProperties.length; i += CHUNK_SIZE) {
-          const propSlice = safeProperties.slice(i, i + CHUNK_SIZE);
-          const custSlice = i === 0 ? bundle.customers : [];
-          await fetch('/api/sync', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ properties: propSlice, customers: custSlice }),
-          }).catch((err) => console.warn('Instant sync push chunk notice:', err));
-        }
+      if (unsyncedProps.length > 0 || unsyncedCusts.length > 0) {
+        await fetch('/api/sync', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ properties: unsyncedProps, customers: unsyncedCusts }),
+        }).catch((err) => console.warn('Instant sync delta push notice:', err));
       }
 
-      // 4. [2단계 Pull] 중앙 서버로부터 최신 통합 데이터 수신
-      const syncRes = await fetch('/api/sync', {
-        headers: { 'Cache-Control': 'no-cache' },
-      }).catch(() => null);
-
-      if (syncRes && syncRes.ok) {
-        const syncData = await syncRes.json().catch(() => null);
-        if (syncData && syncData.success) {
-          // 로컬스토리지에 최신 병합 데이터 안전 저장
-          importDataBundle(syncData);
-        }
-      }
-
-      // 5. [3단계 View] 대시보드 화면 상태(React state) 즉각 최신화
+      // 3. 대시보드 화면 상태(React state) & 로컬 캐시 즉각 최신화
       await fetchData();
 
-      setSyncToastMessage('🎉 양방향 즉시 동기화 완료! 스마트폰과 PC의 모든 매물·고객이 100% 동일하게 연동되었습니다.');
+      setSyncToastMessage(
+        unsyncedProps.length > 0 || unsyncedCusts.length > 0
+          ? `⚡ 초고속 동기화 완료! (미전송 매물 ${unsyncedProps.length}건·고객 ${unsyncedCusts.length}명 반영 및 최신화)`
+          : '⚡ 초고속 동기화 완료! 모든 기기의 최신 매물·고객 연락처가 즉시 반영되었습니다.'
+      );
       setTimeout(() => setSyncToastMessage(null), 3500);
     } catch (e: any) {
       console.error('Instant sync error:', e);

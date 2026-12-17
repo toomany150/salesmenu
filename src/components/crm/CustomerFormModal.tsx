@@ -964,7 +964,13 @@ export const CustomerFormModal: React.FC<CustomerFormModalProps> = ({
       const isUpdating = Boolean(existingCustMatch?.id || (mode === 'EDIT' && initialData?.id));
       const res = await fetch('/api/customers', {
         method: isUpdating ? 'PUT' : 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-user-role': currentUser?.role || '',
+          'x-user-id': currentUser?.id || '',
+          'x-user-name': encodeURIComponent(currentUser?.name || ''),
+          'x-user-can-access-all': currentUser?.canAccessAllData ? 'true' : 'false',
+        },
         body: JSON.stringify(payload),
       });
       const data = await res.json();
@@ -973,13 +979,13 @@ export const CustomerFormModal: React.FC<CustomerFormModalProps> = ({
       }
       const finalSaved = { ...fallbackSavedCustomer, ...data };
       saveCustomCustomer(finalSaved);
-      alert(isUpdating ? '고객 정보가 성공적으로 수정되었습니다.' : '신규 고객이 성공적으로 등록되었습니다.');
+      alert(isUpdating ? '고객 정보가 성공적으로 수정되었습니다. (서버 DB 즉시 반영 완료)' : '신규 고객이 성공적으로 등록되었습니다. (서버 DB 즉시 반영 완료)');
       onSuccess(finalSaved);
       onClose();
     } catch (err: any) {
-      console.warn('API save fallback, saving locally:', err);
+      console.error('Customer API save error:', err);
       saveCustomCustomer(fallbackSavedCustomer);
-      alert(`${mode === 'EDIT' ? '고객 정보가 수정되었습니다' : '신규 고객이 안전하게 등록되었습니다'}. (영구 보관 완료)`);
+      alert(`⚠️ 서버 DB 저장 중 오류가 발생하여 이 PC에만 임시 보관되었습니다.\n사유: ${err?.message || '네트워크/권한 오류'}\n(다른 컴퓨터에 반영하려면 다시 저장하거나 동기화를 확인해주세요.)`);
       onSuccess(fallbackSavedCustomer);
       onClose();
     } finally {

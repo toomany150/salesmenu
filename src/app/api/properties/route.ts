@@ -5,6 +5,9 @@ import { INITIAL_PROPERTIES } from '@/lib/mockData';
 import { recordAccessLog, maskPhoneNumber } from '@/lib/auth';
 import { uploadMultipleBase64ToR2, deleteUrlsFromR2 } from '@/lib/r2';
 
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
 // 안전한 Date 파싱 헬퍼 (건축물대장의 " --" 등 무효 문자열로 인한 PrismaClientValidationError 원천 차단)
 function safeDate(val: any): Date | null {
   if (!val) return null;

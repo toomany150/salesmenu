@@ -4,6 +4,9 @@ import { prisma, ensureDatabaseSchema } from '@/lib/prisma';
 import { INITIAL_CUSTOMERS } from '@/lib/mockData';
 import { maskPhoneNumber, recordAccessLog } from '@/lib/auth';
 
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
@@ -642,6 +645,35 @@ export async function PUT(request: NextRequest) {
         demands: true,
       },
     });
+
+    // 고객의 이름/연락처/통신사/성별이 수정되면 연결된 매물의 스냅샷 및 updatedAt도 함께 최신화 (타 PC 매물장 즉시 반영 보장)
+    if (name || phone || carrier !== undefined || gender !== undefined) {
+      const propSyncData: any = { updatedAt: new Date() };
+      const ownerSyncData: any = { updatedAt: new Date() };
+      if (name) ownerSyncData.ownerName = name;
+      if (phone) ownerSyncData.ownerPhone = phone;
+      if (carrier !== undefined) ownerSyncData.ownerCarrier = carrier || null;
+      if (gender !== undefined) ownerSyncData.ownerGender = gender ? String(gender).trim() : null;
+
+      await Promise.all([
+        prisma.property.updateMany({
+          where: { customerId: targetId },
+          data: propSyncData,
+        }).catch(() => {}),
+        prisma.property.updateMany({
+          where: { ownerCustomerId: targetId },
+          data: ownerSyncData,
+        }).catch(() => {}),
+        prisma.property.updateMany({
+          where: {
+            customerId: targetId,
+            ownerSameAsCustomer: true,
+            ownerPhone: { not: null },
+          },
+          data: ownerSyncData,
+        }).catch(() => {}),
+      ]);
+    }
 
     if (demand) {
       const existingDemand = await prisma.customerDemand.findFirst({

@@ -296,20 +296,17 @@ export function setCustomCustomers(list: CustomerItem[]): void {
       return true;
     });
 
-    const mergedList = [...localOnly, ...list];
-    // 중복 제거된 병합 목록 영구 저장
-    const uniqueMap = new Map<string, CustomerItem>();
-    mergedList.forEach((c) => {
-      const clean = (c.phone || '').replace(/[^0-9]/g, '');
-      const grp = c.group || (c.type === 'SELLER' || c.type === 'LESSOR' ? 'RECEIVED' : 'SEARCHING');
-      const key = (clean && clean !== '01000000000') ? `${grp}_${clean}` : `${grp}_${(c.name || '').trim()}`;
-      // DB id(cmw...)가 있는 항목 우선 보존
-      if (!uniqueMap.has(key) || c.id.startsWith('cmw') || !uniqueMap.get(key)!.id.startsWith('cmw')) {
-        uniqueMap.set(key, c);
-      }
+    // 서버 최신 목록(list)을 최우선으로 덮어쓰기 보존하고, 로컬 전용 임시 항목(localOnly)만 안전 병합
+    // (기존: mergedList = [...localOnly, ...list] 에서 전화번호 기준 key로 덮어쓸 때 오래된 로컬 캐시가 남거나 id 충돌 발생 가능)
+    const uniqueById = new Map<string, CustomerItem>();
+    localOnly.forEach((c) => {
+      if (c.id) uniqueById.set(c.id, c);
+    });
+    list.forEach((c) => {
+      if (c.id) uniqueById.set(c.id, c);
     });
 
-    localStorage.setItem(STORAGE_CUSTOM_CUSTOMERS, JSON.stringify(Array.from(uniqueMap.values())));
+    localStorage.setItem(STORAGE_CUSTOM_CUSTOMERS, JSON.stringify(Array.from(uniqueById.values())));
   } catch (err) {
     console.error('Failed to set custom customers to localStorage:', err);
   }

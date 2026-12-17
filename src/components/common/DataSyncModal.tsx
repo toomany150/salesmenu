@@ -97,23 +97,37 @@ export const DataSyncModal: React.FC<DataSyncModalProps> = ({
     setIsInstantSyncing(true);
     setInstantSyncMsg(null);
     try {
-      // 1. 현재 기기의 데이터를 서버에 전송
+      // 1. 먼저 서버에서 최신 데이터 조회 (캐시 방지)
+      const res = await fetch(`/api/sync?_t=${Date.now()}`, { cache: 'no-store' });
+      const data = await res.json();
+
+      // 2. 서버에 아직 없는 로컬 전용 미동기화 항목만 선별하여 초고속 Push (기존 서버 최신 데이터 역덮어쓰기 차단)
       const bundle = exportDataBundle(currentProperties, currentCustomers);
-      if (bundle.properties.length > 0 || bundle.customers.length > 0) {
+      const serverPropIds = new Set(
+        Array.isArray(data?.properties) ? data.properties.flatMap((p: any) => [p.id, p.propertyNumber].filter(Boolean)) : []
+      );
+      const serverCustIds = new Set(
+        Array.isArray(data?.customers) ? data.customers.map((c: any) => c.id).filter(Boolean) : []
+      );
+
+      const unsyncedProps = bundle.properties.filter(
+        (p) => !serverPropIds.has(p.id) && !serverPropIds.has(p.propertyNumber)
+      );
+      const unsyncedCusts = bundle.customers.filter((c) => !serverCustIds.has(c.id));
+
+      if (unsyncedProps.length > 0 || unsyncedCusts.length > 0) {
         await fetch('/api/sync', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(bundle),
+          body: JSON.stringify({ properties: unsyncedProps, customers: unsyncedCusts }),
         });
       }
 
-      // 2. 서버에서 최신 데이터 가져와 로컬에 반영
-      const res = await fetch('/api/sync');
-      const data = await res.json();
+      // 3. 서버 최신 데이터를 로컬에 반영
       if (res.ok && data.success) {
         const result = importDataBundle(data);
         if (result.success) {
-          setInstantSyncMsg(`🎉 즉시 동기화 완료! 매물 ${result.importedPropertiesCount}건, 고객 ${result.importedCustomersCount}명이 모든 기기와 동기화되었습니다.`);
+          setInstantSyncMsg(`⚡ 초고속 동기화 완료! 매물 ${result.importedPropertiesCount}건, 고객 ${result.importedCustomersCount}명이 최신 상태로 연동되었습니다.`);
           if (onSyncSuccess) onSyncSuccess();
         } else {
           setInstantSyncMsg(`⚠️ 동기화 실패: ${result.error}`);
@@ -191,7 +205,7 @@ export const DataSyncModal: React.FC<DataSyncModalProps> = ({
     setIsServerLoading(true);
     setImportStatus(null);
     try {
-      const res = await fetch('/api/sync');
+      const res = await fetch(`/api/sync?_t=${Date.now()}`, { cache: 'no-store' });
       const data = await res.json();
       if (res.ok && data.success) {
         const incomingProps = Array.isArray(data.properties) ? data.properties : [];
