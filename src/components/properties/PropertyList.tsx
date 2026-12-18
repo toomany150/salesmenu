@@ -71,7 +71,7 @@ export const PropertyList: React.FC<PropertyListProps> = ({
   const [sharingProperty, setSharingProperty] = useState<PropertyItem | null>(null);
   const [textSummaryProperty, setTextSummaryProperty] = useState<PropertyItem | null>(null);
   const [summaryMode, setSummaryMode] = useState<SummaryViewMode>('BRIEF');
-  const [copiedAddressKey, setCopiedAddressKey] = useState<string | null>(null);
+  const [copiedTextKey, setCopiedTextKey] = useState<string | null>(null);
   const [downloadPhotoTarget, setDownloadPhotoTarget] = useState<PropertyItem | null>(null);
   const [adProgressProperty, setAdProgressProperty] = useState<PropertyItem | null>(null);
 
@@ -227,8 +227,8 @@ export const PropertyList: React.FC<PropertyListProps> = ({
     setDownloadPhotoTarget(prop);
   };
 
-  // 주소 원클릭 복사 핸들러
-  const handleCopyAddress = async (e: React.MouseEvent, text: string, key: string) => {
+  // 원클릭 복사 핸들러
+  const handleCopyText = async (e: React.MouseEvent, text: string, key: string) => {
     e.stopPropagation();
     if (!text) return;
     try {
@@ -242,12 +242,12 @@ export const PropertyList: React.FC<PropertyListProps> = ({
         document.execCommand('copy');
         document.body.removeChild(textarea);
       }
-      setCopiedAddressKey(key);
+      setCopiedTextKey(key);
       setTimeout(() => {
-        setCopiedAddressKey((prev) => (prev === key ? null : prev));
+        setCopiedTextKey((prev) => (prev === key ? null : prev));
       }, 1800);
     } catch (err) {
-      console.error('주소 복사 실패:', err);
+      console.error('복사 실패:', err);
     }
   };
 
@@ -522,15 +522,43 @@ export const PropertyList: React.FC<PropertyListProps> = ({
               )}
               {contact.customerPhone && (
                 contact.canView ? (
-                  <a
-                    href={`tel:${contact.customerPhone}`}
-                    onClick={(e) => e.stopPropagation()}
-                    title="클릭 시 전화 걸기"
-                    className="font-mono font-bold text-emerald-700 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100 px-1.5 py-0.2 rounded border border-emerald-200 transition-all flex items-center gap-1 group/phone cursor-pointer"
-                  >
-                    <Phone className="w-2.5 h-2.5 text-emerald-600 group-hover/phone:scale-110" />
-                    <span>{contact.customerPhone}</span>
-                  </a>
+                  <>
+                    <a
+                      href={`tel:${contact.customerPhone}`}
+                      onClick={(e) => e.stopPropagation()}
+                      title="클릭 시 전화 걸기"
+                      className="font-mono font-bold text-emerald-700 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100 px-1.5 py-0.2 rounded border border-emerald-200 transition-all flex items-center gap-1 group/phone cursor-pointer"
+                    >
+                      <Phone className="w-2.5 h-2.5 text-emerald-600 group-hover/phone:scale-110" />
+                      <span>{contact.customerPhone}</span>
+                    </a>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        if (contact.customerPhone) {
+                          handleCopyText(e, contact.customerPhone, `${property.id}-customer-phone`);
+                        }
+                      }}
+                      className={`px-1.5 py-0.2 rounded text-[10px] font-bold border transition-all cursor-pointer flex items-center gap-0.5 shrink-0 ${
+                        copiedTextKey === `${property.id}-customer-phone`
+                          ? 'bg-emerald-100 text-emerald-800 border-emerald-300 ring-1 ring-emerald-300 scale-105'
+                          : 'bg-slate-100 hover:bg-blue-50 text-slate-600 hover:text-blue-700 border-slate-200'
+                      }`}
+                      title="고객 전화번호 복사"
+                    >
+                      {copiedTextKey === `${property.id}-customer-phone` ? (
+                        <>
+                          <Check className="w-2.5 h-2.5 text-emerald-600 stroke-[3]" />
+                          <span>복사됨!</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-2.5 h-2.5 text-slate-500" />
+                          <span>복사</span>
+                        </>
+                      )}
+                    </button>
+                  </>
                 ) : (
                   <span className="font-mono text-slate-400">
                     {maskPhoneNumber(contact.customerPhone)}
@@ -566,15 +594,43 @@ export const PropertyList: React.FC<PropertyListProps> = ({
             )}
             {contact.ownerPhone && (
               contact.canView ? (
-                <a
-                  href={`tel:${contact.ownerPhone}`}
-                  onClick={(e) => e.stopPropagation()}
-                  title="등기부상 소유자에게 전화 걸기"
-                  className="font-mono font-bold text-indigo-700 hover:text-indigo-800 bg-indigo-50 hover:bg-indigo-100 px-1.5 py-0.2 rounded border border-indigo-200 transition-all flex items-center gap-1 group/phone cursor-pointer"
-                >
-                  <Phone className="w-2.5 h-2.5 text-indigo-600 group-hover/phone:scale-110" />
-                  <span>{contact.ownerPhone}</span>
-                </a>
+                <>
+                  <a
+                    href={`tel:${contact.ownerPhone}`}
+                    onClick={(e) => e.stopPropagation()}
+                    title="등기부상 소유자에게 전화 걸기"
+                    className="font-mono font-bold text-indigo-700 hover:text-indigo-800 bg-indigo-50 hover:bg-indigo-100 px-1.5 py-0.2 rounded border border-indigo-200 transition-all flex items-center gap-1 group/phone cursor-pointer"
+                  >
+                    <Phone className="w-2.5 h-2.5 text-indigo-600 group-hover/phone:scale-110" />
+                    <span>{contact.ownerPhone}</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      if (contact.ownerPhone) {
+                        handleCopyText(e, contact.ownerPhone, `${property.id}-owner-phone`);
+                      }
+                    }}
+                    className={`px-1.5 py-0.2 rounded text-[10px] font-bold border transition-all cursor-pointer flex items-center gap-0.5 shrink-0 ${
+                      copiedTextKey === `${property.id}-owner-phone`
+                        ? 'bg-emerald-100 text-emerald-800 border-emerald-300 ring-1 ring-emerald-300 scale-105'
+                        : 'bg-slate-100 hover:bg-blue-50 text-slate-600 hover:text-blue-700 border-slate-200'
+                    }`}
+                    title="등기부 전화번호 복사"
+                  >
+                    {copiedTextKey === `${property.id}-owner-phone` ? (
+                      <>
+                        <Check className="w-2.5 h-2.5 text-emerald-600 stroke-[3]" />
+                        <span>복사됨!</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-2.5 h-2.5 text-slate-500" />
+                        <span>복사</span>
+                      </>
+                    )}
+                  </button>
+                </>
               ) : (
                 <span className="font-mono text-slate-400">
                   {maskPhoneNumber(contact.ownerPhone)}
@@ -1001,7 +1057,7 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                                 title="클릭 시 도로명 주소 복사"
                                 onClick={(e) => {
                                   const road = (property.roadAddress || property.address || '') + (property.detailAddress ? ` ${property.detailAddress}` : '');
-                                  handleCopyAddress(e, road.trim(), `${property.id}-road`);
+                                  handleCopyText(e, road.trim(), `${property.id}-road`);
                                 }}
                               >
                                 {property.roadAddress ? `[도로명] ${property.roadAddress}` : property.address}
@@ -1011,16 +1067,16 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                                 type="button"
                                 onClick={(e) => {
                                   const road = (property.roadAddress || property.address || '') + (property.detailAddress ? ` ${property.detailAddress}` : '');
-                                  handleCopyAddress(e, road.trim(), `${property.id}-road`);
+                                  handleCopyText(e, road.trim(), `${property.id}-road`);
                                 }}
                                 className={`px-1.5 py-0.2 rounded text-[10px] font-bold border transition-all cursor-pointer flex items-center gap-0.5 shrink-0 ${
-                                  copiedAddressKey === `${property.id}-road`
+                                  copiedTextKey === `${property.id}-road`
                                     ? 'bg-emerald-100 text-emerald-800 border-emerald-300 ring-1 ring-emerald-300 scale-105'
                                     : 'bg-slate-100 hover:bg-blue-50 text-slate-600 hover:text-blue-700 border-slate-200'
                                 }`}
                                 title="도로명 주소 복사"
                               >
-                                {copiedAddressKey === `${property.id}-road` ? (
+                                {copiedTextKey === `${property.id}-road` ? (
                                   <>
                                     <Check className="w-2.5 h-2.5 text-emerald-600 stroke-[3]" />
                                     <span>복사됨!</span>
@@ -1042,7 +1098,7 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                                   title="클릭 시 지번 주소 복사"
                                   onClick={(e) => {
                                     const jibun = property.jibunAddress + (property.detailAddress ? ` ${property.detailAddress}` : '');
-                                    handleCopyAddress(e, jibun.trim(), `${property.id}-jibun`);
+                                    handleCopyText(e, jibun.trim(), `${property.id}-jibun`);
                                   }}
                                 >
                                   지번: {property.jibunAddress}
@@ -1052,16 +1108,16 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                                   type="button"
                                   onClick={(e) => {
                                     const jibun = property.jibunAddress + (property.detailAddress ? ` ${property.detailAddress}` : '');
-                                    handleCopyAddress(e, jibun.trim(), `${property.id}-jibun`);
+                                    handleCopyText(e, jibun.trim(), `${property.id}-jibun`);
                                   }}
                                   className={`px-1.5 py-0.2 rounded text-[9px] font-bold border transition-all cursor-pointer flex items-center gap-0.5 shrink-0 ${
-                                    copiedAddressKey === `${property.id}-jibun`
+                                    copiedTextKey === `${property.id}-jibun`
                                       ? 'bg-emerald-100 text-emerald-800 border-emerald-300 ring-1 ring-emerald-300 scale-105'
                                       : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200'
                                   }`}
                                   title="지번 주소 복사"
                                 >
-                                  {copiedAddressKey === `${property.id}-jibun` ? (
+                                  {copiedTextKey === `${property.id}-jibun` ? (
                                     <>
                                       <Check className="w-2.5 h-2.5 text-emerald-600 stroke-[3]" />
                                       <span>복사됨!</span>
@@ -1449,7 +1505,7 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                               title="클릭 시 도로명 주소 복사"
                               onClick={(e) => {
                                 const road = (property.roadAddress || property.address || '') + (property.detailAddress ? ` ${property.detailAddress}` : '');
-                                handleCopyAddress(e, road.trim(), `${property.id}-road`);
+                                handleCopyText(e, road.trim(), `${property.id}-road`);
                               }}
                             >
                               {property.roadAddress ? `[도로명] ${property.roadAddress}` : property.address}
@@ -1459,16 +1515,16 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                               type="button"
                               onClick={(e) => {
                                 const road = (property.roadAddress || property.address || '') + (property.detailAddress ? ` ${property.detailAddress}` : '');
-                                handleCopyAddress(e, road.trim(), `${property.id}-road`);
+                                handleCopyText(e, road.trim(), `${property.id}-road`);
                               }}
                               className={`px-1.5 py-0.2 rounded text-[10px] font-bold border transition-all cursor-pointer flex items-center gap-0.5 shrink-0 ${
-                                copiedAddressKey === `${property.id}-road`
+                                copiedTextKey === `${property.id}-road`
                                   ? 'bg-emerald-100 text-emerald-800 border-emerald-300 ring-1 ring-emerald-300 scale-105'
                                   : 'bg-slate-100 hover:bg-blue-50 text-slate-600 hover:text-blue-700 border-slate-200'
                               }`}
                               title="도로명 주소 복사"
                             >
-                              {copiedAddressKey === `${property.id}-road` ? (
+                              {copiedTextKey === `${property.id}-road` ? (
                                 <>
                                   <Check className="w-2.5 h-2.5 text-emerald-600 stroke-[3]" />
                                   <span>복사됨!</span>
@@ -1490,7 +1546,7 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                                 title="클릭 시 지번 주소 복사"
                                 onClick={(e) => {
                                   const jibun = property.jibunAddress + (property.detailAddress ? ` ${property.detailAddress}` : '');
-                                  handleCopyAddress(e, jibun.trim(), `${property.id}-jibun`);
+                                  handleCopyText(e, jibun.trim(), `${property.id}-jibun`);
                                 }}
                               >
                                 지번: {property.jibunAddress}
@@ -1500,16 +1556,16 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                                 type="button"
                                 onClick={(e) => {
                                   const jibun = property.jibunAddress + (property.detailAddress ? ` ${property.detailAddress}` : '');
-                                  handleCopyAddress(e, jibun.trim(), `${property.id}-jibun`);
+                                  handleCopyText(e, jibun.trim(), `${property.id}-jibun`);
                                 }}
                                 className={`px-1.5 py-0.2 rounded text-[9px] font-bold border transition-all cursor-pointer flex items-center gap-0.5 shrink-0 ${
-                                  copiedAddressKey === `${property.id}-jibun`
+                                  copiedTextKey === `${property.id}-jibun`
                                     ? 'bg-emerald-100 text-emerald-800 border-emerald-300 ring-1 ring-emerald-300 scale-105'
                                     : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200'
                                 }`}
                                 title="지번 주소 복사"
                               >
-                                {copiedAddressKey === `${property.id}-jibun` ? (
+                                {copiedTextKey === `${property.id}-jibun` ? (
                                   <>
                                     <Check className="w-2.5 h-2.5 text-emerald-600 stroke-[3]" />
                                     <span>복사됨!</span>
