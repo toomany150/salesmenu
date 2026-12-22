@@ -1664,6 +1664,18 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
           ? allCustomers.find((c) => c.id === initialData.ownerCustomerId)
           : null;
 
+        // 기존 연결된 소유자와 이름·전화번호가 모두 다르면 다른 사람으로 변경된 것이므로 기존 ID 재사용 금지
+        if (existingOwnerMatch) {
+          const existingName = (existingOwnerMatch.name || '').trim();
+          const existingDigits = (existingOwnerMatch.phone || '').replace(/[^0-9]/g, '');
+          const isDifferentPerson =
+            (trimmedOwnerName && existingName && trimmedOwnerName !== existingName) ||
+            (cleanOwnerDigits.length >= 8 && cleanOwnerDigits !== '01000000000' && existingDigits && cleanOwnerDigits !== existingDigits);
+          if (isDifferentPerson) {
+            existingOwnerMatch = null;
+          }
+        }
+
         if (!existingOwnerMatch && cleanOwnerDigits.length >= 8 && cleanOwnerDigits !== '01000000000') {
           existingOwnerMatch = allCustomers.find((c) => (c.phone ? c.phone.replace(/[^0-9]/g, '') : '') === cleanOwnerDigits) || null;
         }
@@ -1671,7 +1683,7 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
           existingOwnerMatch = allCustomers.find((c) => c.name?.trim() === trimmedOwnerName) || null;
         }
 
-        const ownerCustId: string = existingOwnerMatch?.id || (isEditMode ? (initialData?.ownerCustomerId || `cust-owner-${Date.now()}`) : `cust-owner-${Date.now()}`);
+        const ownerCustId: string = existingOwnerMatch?.id || `cust-owner-${Date.now()}`;
         const newOwnerItem: CustomerItem = {
           id: ownerCustId,
           name: trimmedOwnerName || '등기부 소유자',
