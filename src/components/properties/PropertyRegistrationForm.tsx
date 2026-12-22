@@ -1547,22 +1547,28 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
         : null;
 
       // 기존 연결된 고객과 이름·전화번호가 다르면 다른 사람으로 변경된 것이므로 기존 ID 재사용 금지
+      const hasRealCustomerPhone = cleanPhoneDigits.length >= 8 && cleanPhoneDigits !== '01000000000';
       if (existingMatch) {
         const existingName = (existingMatch.name || '').trim();
         const existingDigits = (existingMatch.phone || '').replace(/[^0-9]/g, '');
+        const existingHasRealPhone = existingDigits.length >= 8 && existingDigits !== '01000000000';
         const isDifferentPerson =
           (trimmedCustomerName && existingName && trimmedCustomerName !== existingName) ||
-          (cleanPhoneDigits.length >= 8 && cleanPhoneDigits !== '01000000000' && existingDigits && cleanPhoneDigits !== existingDigits);
+          (hasRealCustomerPhone && existingHasRealPhone && cleanPhoneDigits !== existingDigits);
         if (isDifferentPerson) {
           existingMatch = null;
         }
       }
 
-      if (!existingMatch && cleanPhoneDigits.length >= 8 && cleanPhoneDigits !== '01000000000') {
+      if (!existingMatch && hasRealCustomerPhone) {
         existingMatch = allCustomers.find((c) => (c.phone ? c.phone.replace(/[^0-9]/g, '') : '') === cleanPhoneDigits) || null;
       }
-      if (!existingMatch && trimmedCustomerName && trimmedCustomerName !== '접수 의뢰고객') {
-        existingMatch = allCustomers.find((c) => c.name?.trim() === trimmedCustomerName) || null;
+      // 전화번호가 없거나 기본값(010-0000-0000)일 때만 이름으로 매칭 (동명이인 오병합 방지)
+      if (!existingMatch && !hasRealCustomerPhone && trimmedCustomerName && trimmedCustomerName !== '접수 의뢰고객') {
+        existingMatch = allCustomers.find((c) => {
+          const cDigits = (c.phone || '').replace(/[^0-9]/g, '');
+          return c.name?.trim() === trimmedCustomerName && (!cDigits || cDigits === '01000000000');
+        }) || null;
       }
 
       const custId: string = existingMatch?.id || `cust-${Date.now()}`;
@@ -1676,23 +1682,29 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
           ? allCustomers.find((c) => c.id === initialData.ownerCustomerId)
           : null;
 
-        // 기존 연결된 소유자와 이름·전화번호가 모두 다르면 다른 사람으로 변경된 것이므로 기존 ID 재사용 금지
+        // 기존 연결된 소유자와 이름·전화번호가 다르면 다른 사람으로 변경된 것이므로 기존 ID 재사용 금지
+        const hasRealOwnerPhone = cleanOwnerDigits.length >= 8 && cleanOwnerDigits !== '01000000000';
         if (existingOwnerMatch) {
           const existingName = (existingOwnerMatch.name || '').trim();
           const existingDigits = (existingOwnerMatch.phone || '').replace(/[^0-9]/g, '');
+          const existingHasRealPhone = existingDigits.length >= 8 && existingDigits !== '01000000000';
           const isDifferentPerson =
             (trimmedOwnerName && existingName && trimmedOwnerName !== existingName) ||
-            (cleanOwnerDigits.length >= 8 && cleanOwnerDigits !== '01000000000' && existingDigits && cleanOwnerDigits !== existingDigits);
+            (hasRealOwnerPhone && existingHasRealPhone && cleanOwnerDigits !== existingDigits);
           if (isDifferentPerson) {
             existingOwnerMatch = null;
           }
         }
 
-        if (!existingOwnerMatch && cleanOwnerDigits.length >= 8 && cleanOwnerDigits !== '01000000000') {
+        if (!existingOwnerMatch && hasRealOwnerPhone) {
           existingOwnerMatch = allCustomers.find((c) => (c.phone ? c.phone.replace(/[^0-9]/g, '') : '') === cleanOwnerDigits) || null;
         }
-        if (!existingOwnerMatch && trimmedOwnerName && trimmedOwnerName !== '등기부 소유자') {
-          existingOwnerMatch = allCustomers.find((c) => c.name?.trim() === trimmedOwnerName) || null;
+        // 전화번호가 없거나 기본값(010-0000-0000)일 때만 이름으로 매칭 (동명이인 오병합 방지)
+        if (!existingOwnerMatch && !hasRealOwnerPhone && trimmedOwnerName && trimmedOwnerName !== '등기부 소유자') {
+          existingOwnerMatch = allCustomers.find((c) => {
+            const cDigits = (c.phone || '').replace(/[^0-9]/g, '');
+            return c.name?.trim() === trimmedOwnerName && (!cDigits || cDigits === '01000000000');
+          }) || null;
         }
 
         const ownerCustId: string = existingOwnerMatch?.id || `cust-owner-${Date.now()}`;

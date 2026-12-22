@@ -538,7 +538,8 @@ export async function POST(request: NextRequest) {
     const phoneDigits = cleanInputPhone.replace(/[^0-9]/g, '');
     let existingCust: any = null;
 
-    if (phoneDigits && phoneDigits.length >= 8 && phoneDigits !== '01000000000') {
+    const hasRealInputPhone = phoneDigits && phoneDigits.length >= 8 && phoneDigits !== '01000000000';
+    if (hasRealInputPhone) {
       const phoneVariants = Array.from(new Set([
         cleanInputPhone,
         phoneDigits,
@@ -551,10 +552,12 @@ export async function POST(request: NextRequest) {
         orderBy: { createdAt: 'desc' },
       });
     }
-    if (!existingCust && customerInput.name?.trim() && customerInput.name.trim() !== '접수 의뢰고객') {
+    // 전화번호가 없거나 기본값일 때만 이름으로 매칭 (이름이 같아도 전화번호가 다르면 다른 사람으로 분리!)
+    if (!existingCust && !hasRealInputPhone && customerInput.name?.trim() && customerInput.name.trim() !== '접수 의뢰고객') {
       existingCust = await prisma.customer.findFirst({
         where: {
           name: customerInput.name.trim(),
+          phone: { in: ['', '010-0000-0000', '01000000000'] },
         },
         orderBy: { createdAt: 'desc' },
       });
@@ -1338,8 +1341,19 @@ export async function PUT(request: NextRequest) {
         : [];
 
       let existingCust: any = null;
+      const hasRealPutCustPhone = phoneDigits && phoneDigits.length >= 8 && phoneDigits !== '01000000000';
       if (finalCustomerId) {
-        existingCust = await prisma.customer.findUnique({ where: { id: finalCustomerId } }).catch(() => null);
+        const candidate = await prisma.customer.findUnique({ where: { id: finalCustomerId } }).catch(() => null);
+        if (candidate) {
+          const candDigits = (candidate.phone || '').replace(/[^0-9]/g, '');
+          const candHasRealPhone = candDigits.length >= 8 && candDigits !== '01000000000';
+          const isDifferentPerson =
+            (custName && custName !== '접수 의뢰고객' && candidate.name && candidate.name.trim() !== custName) ||
+            (hasRealPutCustPhone && candHasRealPhone && candDigits !== phoneDigits);
+          if (!isDifferentPerson) {
+            existingCust = candidate;
+          }
+        }
       }
       if (!existingCust && phoneVariants.length > 0) {
         existingCust = await prisma.customer.findFirst({
@@ -1347,9 +1361,13 @@ export async function PUT(request: NextRequest) {
           orderBy: { createdAt: 'desc' },
         }).catch(() => null);
       }
-      if (!existingCust && custName && custName !== '접수 의뢰고객') {
+      // 전화번호가 없거나 기본값일 때만 이름으로 매칭 (동명이인 오병합 방지)
+      if (!existingCust && !hasRealPutCustPhone && custName && custName !== '접수 의뢰고객') {
         existingCust = await prisma.customer.findFirst({
-          where: { name: custName },
+          where: {
+            name: custName,
+            phone: { in: ['', '010-0000-0000', '01000000000'] },
+          },
           orderBy: { createdAt: 'desc' },
         }).catch(() => null);
       }
@@ -1502,8 +1520,19 @@ export async function PUT(request: NextRequest) {
         ])).filter(Boolean);
 
         let existingOwnerCust: any = null;
+        const hasRealPutOwnerPhone = ownerPhoneDigits && ownerPhoneDigits.length >= 8 && ownerPhoneDigits !== '01000000000';
         if (finalOwnerCustomerId) {
-          existingOwnerCust = await prisma.customer.findUnique({ where: { id: finalOwnerCustomerId } }).catch(() => null);
+          const candidateOwner = await prisma.customer.findUnique({ where: { id: finalOwnerCustomerId } }).catch(() => null);
+          if (candidateOwner) {
+            const candDigits = (candidateOwner.phone || '').replace(/[^0-9]/g, '');
+            const candHasRealPhone = candDigits.length >= 8 && candDigits !== '01000000000';
+            const isDifferentPerson =
+              (finalOwnerName && finalOwnerName !== '등기부 소유자' && candidateOwner.name && candidateOwner.name.trim() !== finalOwnerName) ||
+              (hasRealPutOwnerPhone && candHasRealPhone && candDigits !== ownerPhoneDigits);
+            if (!isDifferentPerson) {
+              existingOwnerCust = candidateOwner;
+            }
+          }
         }
         if (!existingOwnerCust && ownerPhoneVariants.length > 0) {
           existingOwnerCust = await prisma.customer.findFirst({
@@ -1511,9 +1540,13 @@ export async function PUT(request: NextRequest) {
             orderBy: { createdAt: 'desc' },
           });
         }
-        if (!existingOwnerCust && finalOwnerName && finalOwnerName !== '등기부 소유자') {
+        // 전화번호가 없거나 기본값일 때만 이름으로 매칭 (동명이인 오병합 방지)
+        if (!existingOwnerCust && !hasRealPutOwnerPhone && finalOwnerName && finalOwnerName !== '등기부 소유자') {
           existingOwnerCust = await prisma.customer.findFirst({
-            where: { name: finalOwnerName },
+            where: {
+              name: finalOwnerName,
+              phone: { in: ['', '010-0000-0000', '01000000000'] },
+            },
             orderBy: { createdAt: 'desc' },
           });
         }

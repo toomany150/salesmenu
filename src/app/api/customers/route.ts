@@ -534,7 +534,8 @@ export async function PUT(request: NextRequest) {
     if (!existingCust) {
       const cleanPhone = phone ? String(phone).trim() : '';
       const phoneDigits = cleanPhone.replace(/[^0-9]/g, '');
-      if (phoneDigits && phoneDigits.length >= 8 && phoneDigits !== '01000000000') {
+      const hasRealPhone = phoneDigits && phoneDigits.length >= 8 && phoneDigits !== '01000000000';
+      if (hasRealPhone) {
         const phoneVariants = Array.from(new Set([
           cleanPhone,
           phoneDigits,
@@ -547,9 +548,13 @@ export async function PUT(request: NextRequest) {
           orderBy: { createdAt: 'desc' },
         }).catch(() => null);
       }
-      if (!existingCust && name && name.trim()) {
+      // 전화번호가 없거나 기본값일 때만 이름으로 매칭 (이름이 같아도 전화번호가 다르면 다른 사람으로 분리!)
+      if (!existingCust && !hasRealPhone && name && name.trim()) {
         existingCust = await prisma.customer.findFirst({
-          where: { name: name.trim() },
+          where: {
+            name: name.trim(),
+            phone: { in: ['', '010-0000-0000', '01000000000'] },
+          },
           orderBy: { createdAt: 'desc' },
         }).catch(() => null);
       }
