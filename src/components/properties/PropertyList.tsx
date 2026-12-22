@@ -322,6 +322,12 @@ export const PropertyList: React.FC<PropertyListProps> = ({
       updatedAt: new Date().toISOString(),
     };
 
+    // 즉시 화면(필터된 목록 + 상위 목록)에 먼저 반영 (0ms 체감)
+    setFiltered((prev) =>
+      prev.map((p) => (p.id === property.id ? { ...p, assignedAgents: nextAssigned, updatedAt: updated.updatedAt } : p))
+    );
+    onPropertyUpdated(updated);
+
     try {
       const res = await fetch('/api/properties', {
         method: 'PUT',
@@ -342,8 +348,20 @@ export const PropertyList: React.FC<PropertyListProps> = ({
         const errData = await res.json().catch(() => ({}));
         throw new Error(errData.error || '권한자 삭제 중 오류가 발생했습니다.');
       }
-      onPropertyUpdated(updated);
+      const saved = await res.json().catch(() => null);
+      if (saved && Array.isArray(saved.assignedAgents)) {
+        const syncedProp = { ...updated, assignedAgents: saved.assignedAgents, updatedAt: saved.updatedAt || updated.updatedAt };
+        setFiltered((prev) =>
+          prev.map((p) => (p.id === property.id ? syncedProp : p))
+        );
+        onPropertyUpdated(syncedProp);
+      }
     } catch (err: any) {
+      // 서버 저장 실패 시 원래 상태로 즉시 복구
+      setFiltered((prev) =>
+        prev.map((p) => (p.id === property.id ? property : p))
+      );
+      onPropertyUpdated(property);
       alert(err?.message || '권한자 삭제에 실패했습니다.');
     }
   };
