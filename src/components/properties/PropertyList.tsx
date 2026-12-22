@@ -294,6 +294,60 @@ export const PropertyList: React.FC<PropertyListProps> = ({
     onPropertyUpdated(updated);
   };
 
+  // 개업공인중개사(대표/ADMIN) 여부 판별
+  const isOwnerAdmin =
+    currentUser?.role === 'ADMIN' ||
+    !!currentUser?.name?.includes('개업공인중개사') ||
+    !!currentUser?.name?.includes('대표');
+
+  // 매물 목록 카드에서 추가 권한자 원클릭 삭제 (개업공인중개사 전용, 기존 데이터 100% 보존)
+  const handleQuickRemoveAssignedAgent = async (
+    e: React.MouseEvent,
+    property: PropertyItem,
+    agentToRemove: string
+  ) => {
+    e.stopPropagation();
+    if (!isOwnerAdmin || !onPropertyUpdated) return;
+
+    const currentAssigned = Array.isArray(property.assignedAgents) ? property.assignedAgents : [];
+    const nextAssigned = currentAssigned.filter((a) => a !== agentToRemove);
+
+    if (!window.confirm(`[#${property.propertyNumber}] 매물에서 '${agentToRemove}' 권한자를 삭제하시겠습니까?`)) {
+      return;
+    }
+
+    const updated: PropertyItem = {
+      ...property,
+      assignedAgents: nextAssigned,
+      updatedAt: new Date().toISOString(),
+    };
+
+    try {
+      const res = await fetch('/api/properties', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-user-id': currentUser?.id || '',
+          'x-user-name': encodeURIComponent(currentUser?.name || ''),
+          'x-user-role': currentUser?.role || 'ADMIN',
+        },
+        body: JSON.stringify({
+          id: property.id,
+          propertyNumber: property.propertyNumber,
+          assignedAgents: nextAssigned,
+          currentUser,
+        }),
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || '권한자 삭제 중 오류가 발생했습니다.');
+      }
+      onPropertyUpdated(updated);
+    } catch (err: any) {
+      alert(err?.message || '권한자 삭제에 실패했습니다.');
+    }
+  };
+
   // 최근 등록된 매물접수일(receiptDate) 기준 최신순 내림차순 정렬 (접수일이 같으면 createdAt 순)
   const sortedFiltered = React.useMemo(() => {
     return [...filtered].sort((a, b) => {
@@ -1205,9 +1259,24 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                               </span>
                             )}
                             {Array.isArray(property.assignedAgents) && property.assignedAgents.length > 0 && (
-                              <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-md bg-blue-50 text-blue-800 border border-blue-200">
-                                👥 {property.assignedAgents.join(', ')}
-                              </span>
+                              property.assignedAgents.map((agent) => (
+                                <span
+                                  key={agent}
+                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-bold rounded-md bg-blue-50 text-blue-800 border border-blue-200"
+                                >
+                                  <span>👥 {agent}</span>
+                                  {isOwnerAdmin && onPropertyUpdated && (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => handleQuickRemoveAssignedAgent(e, property, agent)}
+                                      title={`'${agent}' 권한자 삭제 (개업공인중개사 전용)`}
+                                      className="ml-0.5 px-1 rounded text-rose-500 hover:text-white hover:bg-rose-500 font-black leading-none transition-colors cursor-pointer"
+                                    >
+                                      ✕
+                                    </button>
+                                  )}
+                                </span>
+                              ))
                             )}
                           </div>
                           <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap ml-auto">
