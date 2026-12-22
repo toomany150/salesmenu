@@ -11,6 +11,7 @@ interface AuthContextType {
   login: (username: string, password?: string) => Promise<{ success: boolean; error?: string }>;
   logout: () => Promise<void>;
   availableAgents: string[];
+  isOfficeAgentHidden: boolean;
   addCustomAgent: (name: string) => void;
   removeCustomAgent: (name: string) => void;
   loginAsDefaultAdmin: () => void;
@@ -24,6 +25,7 @@ const AuthContext = createContext<AuthContextType>({
   logout: async () => {},
   loginAsDefaultAdmin: () => {},
   availableAgents: ['개업공인중개사 (대표)'],
+  isOfficeAgentHidden: false,
   addCustomAgent: () => {},
   removeCustomAgent: () => {},
   refreshUserSession: async () => {},
@@ -55,11 +57,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [availableAgents, setAvailableAgents] = useState<string[]>([
     '개업공인중개사 (대표)',
   ]);
+  const [isOfficeAgentHidden, setIsOfficeAgentHidden] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return localStorage.getItem('cham_hide_office_agent') === 'true';
+    } catch {
+      return false;
+    }
+  });
 
   // 지정된 권한자 추가 함수 (로컬스토리지 영구 보존)
   const addCustomAgent = (name: string) => {
     const trimmed = name.trim();
-    if (!trimmed || trimmed === '개업공인중개사 (대표)' || trimmed === '사무실') return;
+    if (!trimmed || trimmed === '개업공인중개사 (대표)') return;
+    if (trimmed === '사무실' || trimmed === '사무실 (공용)' || trimmed === '사무실(공용)') {
+      setIsOfficeAgentHidden(false);
+      try {
+        localStorage.removeItem('cham_hide_office_agent');
+      } catch (e) {}
+      return;
+    }
     setAvailableAgents((prev) => {
       const next = Array.from(new Set([...prev, trimmed]));
       try {
@@ -70,8 +87,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
   };
 
-  // 지정된 권한자 삭제 함수
+  // 지정된 권한자 삭제 함수 (사무실 공용 포함 삭제 가능)
   const removeCustomAgent = (name: string) => {
+    if (name === '사무실' || name === '사무실 (공용)' || name === '사무실(공용)') {
+      setIsOfficeAgentHidden(true);
+      try {
+        localStorage.setItem('cham_hide_office_agent', 'true');
+      } catch (e) {}
+      return;
+    }
     setAvailableAgents((prev) => {
       const next = prev.filter((a) => a !== name || a === '개업공인중개사 (대표)');
       try {
@@ -356,6 +380,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         logout,
         loginAsDefaultAdmin,
         availableAgents,
+        isOfficeAgentHidden,
         addCustomAgent,
         removeCustomAgent,
         refreshUserSession,

@@ -1,14 +1,14 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { 
-  X, 
-  PlusCircle, 
-  Compass, 
-  MapPin, 
-  UserPlus, 
-  Users, 
-  Check, 
+import {
+  X,
+  PlusCircle,
+  Compass,
+  MapPin,
+  UserPlus,
+  Users,
+  Check,
   Copy,
   Edit3,
   Building,
@@ -21,12 +21,12 @@ import {
   Calendar,
   CheckCircle2
 } from 'lucide-react';
-import { 
-  PropertyType, 
-  TransactionType, 
+import {
+  PropertyType,
+  TransactionType,
   PropertyStatus,
   STATUS_LABELS,
-  CustomerItem, 
+  CustomerItem,
   PropertyItem,
   MobileCarrier,
   PublicBuildingLedgerResult,
@@ -76,7 +76,7 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
   initialData,
   mode = 'CREATE',
 }) => {
-  const { currentUser, availableAgents, addCustomAgent, removeCustomAgent } = useAuth();
+  const { currentUser, availableAgents, isOfficeAgentHidden, addCustomAgent, removeCustomAgent } = useAuth();
   const isEditMode = mode === 'EDIT' || !!initialData;
 
   // Duplicate Check States (동일 매물번호 / 주소 동일 중복 검사)
@@ -236,12 +236,12 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
                 setImages(item.images);
               }
             })
-            .catch(() => {});
+            .catch(() => { });
         }
         setLatitude(initialData.latitude);
         setLongitude(initialData.longitude);
         setDirection(initialData.direction || '남향');
-        
+
         // Direction criteria
         let criteria = initialData.directionCriteria || getDefaultDirectionCriteria(initialData.propertyType || 'APARTMENT');
         if (initialData.propertyType === 'LAND' && (criteria === '거실 창문 기준' || criteria === '안방 창문 기준')) {
@@ -263,9 +263,9 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
         const isMoong = initialData.propertyNumber === '뭉터기와육회';
         const feeVal = isMoong
           ? '0'
-          : (initialData.storeDetail?.maintenanceFee !== undefined && initialData.storeDetail?.maintenanceFee !== null 
-              ? String(initialData.storeDetail.maintenanceFee) 
-              : (initialData.maintenanceFee !== undefined && initialData.maintenanceFee !== null ? String(initialData.maintenanceFee) : (initialData.propertyNumber === '구만족발보쌈' ? '15' : '')));
+          : (initialData.storeDetail?.maintenanceFee !== undefined && initialData.storeDetail?.maintenanceFee !== null
+            ? String(initialData.storeDetail.maintenanceFee)
+            : (initialData.maintenanceFee !== undefined && initialData.maintenanceFee !== null ? String(initialData.maintenanceFee) : (initialData.propertyNumber === '구만족발보쌈' ? '15' : '')));
         setMaintenanceFee(feeVal);
         setIsMaintenanceFeeVat(isMoong ? false : !!(initialData.storeDetail?.maintenanceFeeVat ?? initialData.maintenanceFeeVat ?? (initialData.propertyNumber === '구만족발보쌈' ? true : false)));
         setMaintenanceFeeDetails(isMoong ? '자체 관리 (관리비 없음)' : (initialData.storeDetail?.managementFeeDetails || initialData.maintenanceFeeDetails || (initialData.propertyNumber === '구만족발보쌈' ? '공용관리비, 청소비, 수도료 포함 (전기·가스 실비 별도)' : '')));
@@ -274,8 +274,8 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
         setPurchasePrice(initialData.purchasePrice || '');
         setCurrentMarketPrice(initialData.currentMarketPrice || '');
         setMarketPriceBasis(initialData.marketPriceBasis || '');
-        const isNoFeeInit = isMoong ? true : (initialData.storeDetail 
-          ? !!initialData.storeDetail.isNoMaintenanceFee 
+        const isNoFeeInit = isMoong ? true : (initialData.storeDetail
+          ? !!initialData.storeDetail.isNoMaintenanceFee
           : !!initialData.isNoMaintenanceFee);
         setIsNoMaintenanceFee(isNoFeeInit && initialData.propertyNumber !== '구만족발보쌈');
         setConsultationNotes(initialData.consultationNotes || (isMoong ? '권리금 2500 (협의 1000까지 가능) / 전에 로바다야끼 자리 / 육회·뭉티기 전용 시설 및 주방 닥트 완비 / 괘법동 먹자골목 1층 성업중' : ''));
@@ -430,17 +430,17 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
 
         // 주택(단독/다가구/다세대/빌라/원룸) 서브 데이터 완벽 복원 및 로드
         const rawHouse = initialData.houseDetail ? { ...initialData.houseDetail } : {};
-        const bArea = rawHouse.buildingArea !== undefined && rawHouse.buildingArea !== null 
-          ? rawHouse.buildingArea 
+        const bArea = rawHouse.buildingArea !== undefined && rawHouse.buildingArea !== null
+          ? rawHouse.buildingArea
           : initialData.buildingArea;
         const bAreaPyeong = rawHouse.buildingAreaPyeong !== undefined && rawHouse.buildingAreaPyeong !== null
-          ? rawHouse.buildingAreaPyeong 
+          ? rawHouse.buildingAreaPyeong
           : (bArea ? +(bArea * 0.3025).toFixed(2) : undefined);
-        const actArea = rawHouse.actualArea !== undefined && rawHouse.actualArea !== null 
-          ? rawHouse.actualArea 
+        const actArea = rawHouse.actualArea !== undefined && rawHouse.actualArea !== null
+          ? rawHouse.actualArea
           : (rawHouse.exclusiveArea !== undefined && rawHouse.exclusiveArea !== null ? rawHouse.exclusiveArea : bArea);
-        const actAreaPyeong = rawHouse.actualAreaPyeong !== undefined && rawHouse.actualAreaPyeong !== null 
-          ? rawHouse.actualAreaPyeong 
+        const actAreaPyeong = rawHouse.actualAreaPyeong !== undefined && rawHouse.actualAreaPyeong !== null
+          ? rawHouse.actualAreaPyeong
           : (actArea ? +(actArea * 0.3025).toFixed(2) : undefined);
 
         const initialHouse: any = {
@@ -505,8 +505,8 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
         setPropertyName('');
         setReceiptDate(new Date().toISOString().substring(0, 10));
         setManagerName(
-          currentUser?.role === 'AGENT' && currentUser?.name 
-            ? currentUser.name 
+          currentUser?.role === 'AGENT' && currentUser?.name
+            ? currentUser.name
             : '개업공인중개사 (대표)'
         );
         setAssignedAgents([]);
@@ -726,9 +726,9 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
       const cleanNoSpace = cleanDetail.replace(/\s+/g, '');
       const matchedUnit = currentLedger.unitList.find((u) => {
         const fullKey = `${u.dong || ''}${u.ho}`.replace(/\s+/g, '');
-        return cleanNoSpace.includes(fullKey) || 
-               fullKey.includes(cleanNoSpace) || 
-               (cleanDetail.includes(u.ho) && (!u.dong || cleanDetail.includes(u.dong)));
+        return cleanNoSpace.includes(fullKey) ||
+          fullKey.includes(cleanNoSpace) ||
+          (cleanDetail.includes(u.ho) && (!u.dong || cleanDetail.includes(u.dong)));
       });
 
       if (matchedUnit) {
@@ -1410,13 +1410,13 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
           ? '동일 매물번호'
           : '주소(동/호수) 동일';
 
-      const propPriceText = dup.property.price 
-        ? `${dup.property.price}만원` 
+      const propPriceText = dup.property.price
+        ? `${dup.property.price}만원`
         : (dup.property.deposit || dup.property.monthlyRent ? `${dup.property.deposit || 0}/${dup.property.monthlyRent || 0}만원` : '');
 
       const dupFullAddr = `${dup.property.address || dup.property.roadAddress || '(주소 미입력)'}${dup.property.detailAddress ? ` ${dup.property.detailAddress}` : ''}`;
 
-      const confirmMessage = 
+      const confirmMessage =
         `기존 매물 입니다.\n\n` +
         `• 확인 사유: ${reasonText}\n` +
         `• 기존 매물번호: ${dup.property.propertyNumber}\n` +
@@ -1986,7 +1986,7 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
       <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-        
+
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 bg-slate-50/80">
           <div className="flex items-center gap-2.5">
@@ -2013,7 +2013,7 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
         {/* Content Area with Split Layout for Checklist */}
         <form id="property-reg-form" onSubmit={handleSubmit} className="flex flex-col flex-1 overflow-hidden">
           <div className="flex-1 overflow-y-auto p-6 space-y-6">
-            
+
             {/* 1. 7가지 매물 종류 선택 탭 */}
             <div>
               <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
@@ -2027,11 +2027,10 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
                       key={type}
                       type="button"
                       onClick={() => handlePropertyTypeChange(type)}
-                      className={`flex flex-col items-center justify-center py-2.5 px-2 rounded-xl text-xs font-bold border transition-all ${
-                        isSelected
-                          ? 'bg-blue-600 text-white border-blue-600 shadow-md shadow-blue-500/20 ring-2 ring-blue-500/30'
-                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50 hover:border-slate-300'
-                      }`}
+                      className={`flex flex-col items-center justify-center py-2.5 px-2 rounded-xl text-xs font-bold border transition-all ${isSelected
+                        ? 'bg-blue-600 text-white border-blue-600 shadow-md shadow-blue-500/20 ring-2 ring-blue-500/30'
+                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50 hover:border-slate-300'
+                        }`}
                     >
                       <span>{PROPERTY_TYPE_LABELS[type]}</span>
                     </button>
@@ -2042,10 +2041,10 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
 
             {/* Split Grid: Left Form, Right Sticky Checklist (if applicable) */}
             <div className={`grid gap-6 ${hasChecklist ? 'grid-cols-1 lg:grid-cols-12' : 'grid-cols-1'}`}>
-              
+
               {/* Main Form Fields */}
               <div className={`space-y-5 ${hasChecklist ? 'lg:col-span-8' : ''}`}>
-                
+
                 {/* 2. 공공데이터 대장 자동 조회 & 주소1(도로명)/주소2(지번) 상호 자동완성 */}
                 <PublicDataFetcher
                   roadAddress={roadAddress}
@@ -2166,11 +2165,10 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
                       <button
                         type="button"
                         onClick={() => setCustomerMode('DIRECT')}
-                        className={`flex items-center gap-1 px-3 py-1.5 rounded-md font-bold transition-all ${
-                          customerMode === 'DIRECT'
-                            ? 'bg-blue-600 text-white shadow-2xs'
-                            : 'text-slate-600 hover:text-slate-900'
-                        }`}
+                        className={`flex items-center gap-1 px-3 py-1.5 rounded-md font-bold transition-all ${customerMode === 'DIRECT'
+                          ? 'bg-blue-600 text-white shadow-2xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                          }`}
                       >
                         <UserPlus className="w-3.5 h-3.5" />
                         <span>직접 입력 (신규 연동)</span>
@@ -2178,11 +2176,10 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
                       <button
                         type="button"
                         onClick={() => setCustomerMode('SELECT')}
-                        className={`flex items-center gap-1 px-3 py-1.5 rounded-md font-bold transition-all ${
-                          customerMode === 'SELECT'
-                            ? 'bg-blue-600 text-white shadow-2xs'
-                            : 'text-slate-600 hover:text-slate-900'
-                        }`}
+                        className={`flex items-center gap-1 px-3 py-1.5 rounded-md font-bold transition-all ${customerMode === 'SELECT'
+                          ? 'bg-blue-600 text-white shadow-2xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                          }`}
                       >
                         <Users className="w-3.5 h-3.5" />
                         <span>기존 고객 선택</span>
@@ -2216,13 +2213,12 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
                                 key={g}
                                 type="button"
                                 onClick={() => setCustomerGender(customerGender === g ? '' : g)}
-                                className={`py-2 px-2 text-xs font-extrabold rounded-lg border transition-all text-center cursor-pointer ${
-                                  customerGender === g
-                                    ? g === '남'
-                                      ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                                      : 'bg-rose-500 text-white border-rose-500 shadow-xs'
-                                    : 'bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100'
-                                }`}
+                                className={`py-2 px-2 text-xs font-extrabold rounded-lg border transition-all text-center cursor-pointer ${customerGender === g
+                                  ? g === '남'
+                                    ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                                    : 'bg-rose-500 text-white border-rose-500 shadow-xs'
+                                  : 'bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100'
+                                  }`}
                               >
                                 {g}
                               </button>
@@ -2313,11 +2309,10 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
                           <button
                             type="button"
                             onClick={() => setCustomerCarrier('')}
-                            className={`py-1.5 px-2 text-xs font-medium rounded-lg border transition-all text-center ${
-                              !customerCarrier
-                                ? 'bg-slate-800 text-white border-slate-800 font-bold'
-                                : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                            }`}
+                            className={`py-1.5 px-2 text-xs font-medium rounded-lg border transition-all text-center ${!customerCarrier
+                              ? 'bg-slate-800 text-white border-slate-800 font-bold'
+                              : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                              }`}
                           >
                             선택안함
                           </button>
@@ -2326,11 +2321,10 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
                               key={carrier}
                               type="button"
                               onClick={() => setCustomerCarrier(carrier)}
-                              className={`py-1.5 px-2 text-xs font-semibold rounded-lg border transition-all text-center ${
-                                customerCarrier === carrier
-                                  ? 'bg-blue-600 text-white border-blue-600 shadow-xs font-bold'
-                                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                              }`}
+                              className={`py-1.5 px-2 text-xs font-semibold rounded-lg border transition-all text-center ${customerCarrier === carrier
+                                ? 'bg-blue-600 text-white border-blue-600 shadow-xs font-bold'
+                                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                                }`}
                             >
                               {carrier}
                             </button>
@@ -2525,11 +2519,10 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
                         <button
                           type="button"
                           onClick={() => setOwnerCustomerMode('DIRECT')}
-                          className={`flex items-center gap-1 px-3 py-1.5 rounded-md font-bold transition-all ${
-                            ownerCustomerMode === 'DIRECT'
-                              ? 'bg-purple-600 text-white shadow-2xs'
-                              : 'text-slate-600 hover:text-slate-900'
-                          }`}
+                          className={`flex items-center gap-1 px-3 py-1.5 rounded-md font-bold transition-all ${ownerCustomerMode === 'DIRECT'
+                            ? 'bg-purple-600 text-white shadow-2xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                            }`}
                         >
                           <UserPlus className="w-3.5 h-3.5" />
                           <span>직접 입력 (신규 연동)</span>
@@ -2537,11 +2530,10 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
                         <button
                           type="button"
                           onClick={() => setOwnerCustomerMode('SELECT')}
-                          className={`flex items-center gap-1 px-3 py-1.5 rounded-md font-bold transition-all ${
-                            ownerCustomerMode === 'SELECT'
-                              ? 'bg-purple-600 text-white shadow-2xs'
-                              : 'text-slate-600 hover:text-slate-900'
-                          }`}
+                          className={`flex items-center gap-1 px-3 py-1.5 rounded-md font-bold transition-all ${ownerCustomerMode === 'SELECT'
+                            ? 'bg-purple-600 text-white shadow-2xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                            }`}
                         >
                           <Users className="w-3.5 h-3.5" />
                           <span>기존 고객 선택</span>
@@ -2589,13 +2581,12 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
                                   key={g}
                                   type="button"
                                   onClick={() => setOwnerGender(ownerGender === g ? '' : g)}
-                                  className={`py-2 px-2 text-xs font-extrabold rounded-lg border transition-all text-center cursor-pointer ${
-                                    ownerGender === g
-                                      ? g === '남'
-                                        ? 'bg-purple-600 text-white border-purple-600 shadow-xs'
-                                        : 'bg-rose-500 text-white border-rose-500 shadow-xs'
-                                      : 'bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100'
-                                  }`}
+                                  className={`py-2 px-2 text-xs font-extrabold rounded-lg border transition-all text-center cursor-pointer ${ownerGender === g
+                                    ? g === '남'
+                                      ? 'bg-purple-600 text-white border-purple-600 shadow-xs'
+                                      : 'bg-rose-500 text-white border-rose-500 shadow-xs'
+                                    : 'bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100'
+                                    }`}
                                 >
                                   {g}
                                 </button>
@@ -2645,11 +2636,10 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
                             <button
                               type="button"
                               onClick={() => setOwnerCarrier('')}
-                              className={`py-1.5 px-2 text-xs font-medium rounded-lg border transition-all text-center ${
-                                !ownerCarrier
-                                  ? 'bg-slate-800 text-white border-slate-800 font-bold'
-                                  : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                              }`}
+                              className={`py-1.5 px-2 text-xs font-medium rounded-lg border transition-all text-center ${!ownerCarrier
+                                ? 'bg-slate-800 text-white border-slate-800 font-bold'
+                                : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                                }`}
                             >
                               선택안함
                             </button>
@@ -2658,11 +2648,10 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
                                 key={carrier}
                                 type="button"
                                 onClick={() => setOwnerCarrier(carrier)}
-                                className={`py-1.5 px-2 text-xs font-semibold rounded-lg border transition-all text-center ${
-                                  ownerCarrier === carrier
-                                    ? 'bg-purple-600 text-white border-purple-600 shadow-xs font-bold'
-                                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                                }`}
+                                className={`py-1.5 px-2 text-xs font-semibold rounded-lg border transition-all text-center ${ownerCarrier === carrier
+                                  ? 'bg-purple-600 text-white border-purple-600 shadow-xs font-bold'
+                                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                                  }`}
                               >
                                 {carrier}
                               </button>
@@ -2784,13 +2773,12 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
                           }
                         }}
                         placeholder="매물번호 입력 후 Enter (예: 101, 2026-01)"
-                        className={`w-full text-sm px-3.5 py-2.5 bg-white border rounded-xl focus:ring-2 font-mono font-extrabold shadow-2xs transition-colors ${
-                          duplicateCheckStatus === 'DUPLICATE_CONFIRMED'
-                            ? 'border-amber-400 text-amber-900 focus:ring-amber-400 bg-amber-50/40'
-                            : duplicateCheckStatus === 'AVAILABLE'
-                              ? 'border-emerald-400 text-emerald-900 focus:ring-emerald-400 bg-emerald-50/40'
-                              : 'border-slate-300 text-blue-900 focus:ring-blue-500'
-                        }`}
+                        className={`w-full text-sm px-3.5 py-2.5 bg-white border rounded-xl focus:ring-2 font-mono font-extrabold shadow-2xs transition-colors ${duplicateCheckStatus === 'DUPLICATE_CONFIRMED'
+                          ? 'border-amber-400 text-amber-900 focus:ring-amber-400 bg-amber-50/40'
+                          : duplicateCheckStatus === 'AVAILABLE'
+                            ? 'border-emerald-400 text-emerald-900 focus:ring-emerald-400 bg-emerald-50/40'
+                            : 'border-slate-300 text-blue-900 focus:ring-blue-500'
+                          }`}
                       />
                       {duplicateCheckStatus === 'DUPLICATE_CONFIRMED' && (
                         <p className="text-[11px] text-amber-700 font-bold mt-1 flex items-center gap-1">
@@ -2855,9 +2843,8 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
                               setIsDeletingAgent(!isDeletingAgent);
                               setIsAddingAgent(false);
                             }}
-                            className={`text-[11px] font-bold flex items-center gap-0.5 cursor-pointer ${
-                              isDeletingAgent ? 'text-rose-600 font-black' : 'text-slate-500 hover:text-rose-600'
-                            }`}
+                            className={`text-[11px] font-bold flex items-center gap-0.5 cursor-pointer ${isDeletingAgent ? 'text-rose-600 font-black' : 'text-slate-500 hover:text-rose-600'
+                              }`}
                           >
                             <span>{isDeletingAgent ? '✕ 닫기' : '− 권한자 삭제'}</span>
                           </button>
@@ -2920,9 +2907,29 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
                         <div className="p-3 bg-rose-50/80 border border-rose-200 rounded-xl space-y-2 mb-2 animate-in fade-in duration-150">
                           <div className="flex items-center justify-between">
                             <span className="text-xs font-bold text-rose-900">삭제할 권한자를 클릭하세요:</span>
-                            <span className="text-[10px] text-rose-600">대표 및 사무실(공용)은 삭제 불가</span>
+                            <span className="text-[10px] text-rose-600">대표만 삭제 불가</span>
                           </div>
                           <div className="flex items-center gap-1.5 flex-wrap">
+                            {!isOfficeAgentHidden && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (confirm("'사무실 (공용)' 권한자를 삭제하시겠습니까?\n([＋ 새 권한자 지정/추가]에서 '사무실' 입력 시 다시 복원 가능)")) {
+                                    removeCustomAgent('사무실');
+                                    if (managerName === '사무실' || managerName === '사무실 (공용)' || managerName === '사무실(공용)') {
+                                      setManagerName('개업공인중개사 (대표)');
+                                    }
+                                    setAssignedAgents((prev) =>
+                                      prev.filter((a) => a !== '사무실' && a !== '사무실 (공용)' && a !== '사무실(공용)')
+                                    );
+                                  }
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold bg-white text-rose-700 border border-rose-300 hover:bg-rose-100 rounded-lg transition-colors cursor-pointer"
+                              >
+                                <span>🏢 사무실 (공용)</span>
+                                <span className="text-rose-500 font-extrabold text-[13px] ml-0.5">✕</span>
+                              </button>
+                            )}
                             {availableAgents
                               .filter((a) => a !== '개업공인중개사 (대표)' && a !== '사무실')
                               .map((agent) => (
@@ -2955,7 +2962,9 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
                           className="w-full text-sm px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 font-bold text-slate-900 cursor-pointer"
                         >
                           <option value="개업공인중개사 (대표)">👑 개업공인중개사 (대표)</option>
-                          <option value="사무실">🏢 사무실 (공용/워크인)</option>
+                          {!isOfficeAgentHidden && (
+                            <option value="사무실">🏢 사무실 (공용/워크인)</option>
+                          )}
                           {availableAgents
                             .filter((agent) => agent !== '개업공인중개사 (대표)' && agent !== '사무실')
                             .map((agent) => (
@@ -2984,17 +2993,16 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
                               <button
                                 type="button"
                                 onClick={() => {
-                                  setAssignedAgents((prev) => 
-                                    prev.includes('개업공인중개사 (대표)') 
-                                      ? prev.filter((a) => a !== '개업공인중개사 (대표)') 
+                                  setAssignedAgents((prev) =>
+                                    prev.includes('개업공인중개사 (대표)')
+                                      ? prev.filter((a) => a !== '개업공인중개사 (대표)')
                                       : [...prev, '개업공인중개사 (대표)']
                                   );
                                 }}
-                                className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all flex items-center gap-1 cursor-pointer ${
-                                  assignedAgents.includes('개업공인중개사 (대표)')
-                                    ? 'bg-purple-600 text-white border-purple-600 shadow-2xs'
-                                    : 'bg-white text-purple-700 border-purple-200 hover:bg-purple-50'
-                                }`}
+                                className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all flex items-center gap-1 cursor-pointer ${assignedAgents.includes('개업공인중개사 (대표)')
+                                  ? 'bg-purple-600 text-white border-purple-600 shadow-2xs'
+                                  : 'bg-white text-purple-700 border-purple-200 hover:bg-purple-50'
+                                  }`}
                               >
                                 {assignedAgents.includes('개업공인중개사 (대표)') ? <Check className="w-3 h-3 stroke-[3]" /> : <span>＋</span>}
                                 <span>👑 개업공인중개사 (대표)</span>
@@ -3002,21 +3010,20 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
                             )}
 
                             {/* 사무실 공용 추가 지정 */}
-                            {managerName !== '사무실' && (
+                            {!isOfficeAgentHidden && managerName !== '사무실' && (
                               <button
                                 type="button"
                                 onClick={() => {
-                                  setAssignedAgents((prev) => 
-                                    prev.includes('사무실') 
-                                      ? prev.filter((a) => a !== '사무실') 
+                                  setAssignedAgents((prev) =>
+                                    prev.includes('사무실')
+                                      ? prev.filter((a) => a !== '사무실')
                                       : [...prev, '사무실']
                                   );
                                 }}
-                                className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all flex items-center gap-1 cursor-pointer ${
-                                  assignedAgents.includes('사무실')
-                                    ? 'bg-blue-600 text-white border-blue-600 shadow-2xs'
-                                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
-                                }`}
+                                className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all flex items-center gap-1 cursor-pointer ${assignedAgents.includes('사무실')
+                                  ? 'bg-blue-600 text-white border-blue-600 shadow-2xs'
+                                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                                  }`}
                               >
                                 {assignedAgents.includes('사무실') ? <Check className="w-3 h-3 stroke-[3]" /> : <span>＋</span>}
                                 <span>🏢 사무실 (공용)</span>
@@ -3033,15 +3040,14 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
                                     key={agent}
                                     type="button"
                                     onClick={() => {
-                                      setAssignedAgents((prev) => 
+                                      setAssignedAgents((prev) =>
                                         prev.includes(agent) ? prev.filter((a) => a !== agent) : [...prev, agent]
                                       );
                                     }}
-                                    className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all flex items-center gap-1 cursor-pointer ${
-                                      isAssigned
-                                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
-                                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
-                                    }`}
+                                    className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all flex items-center gap-1 cursor-pointer ${isAssigned
+                                      ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
+                                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                                      }`}
                                   >
                                     {isAssigned ? <Check className="w-3 h-3 stroke-[3]" /> : <span>＋</span>}
                                     <span>👤 {agent}</span>
@@ -3055,804 +3061,791 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
                   </div>
                 </div>
 
-                  {/* 매물 거래 상태 (진행중 / 판매완료 / 보류) */}
-                  <div className="p-4 bg-slate-50/80 rounded-xl border border-slate-200 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <label className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-                        <CheckCircle2 className="w-4 h-4 text-blue-600" />
-                        <span>매물 거래 상태 *</span>
-                      </label>
-                      <span className="text-xs font-semibold text-slate-500">
-                        (매물이 판매되면 &apos;판매완료&apos;를 선택하세요)
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-3 gap-2.5">
-                      {[
-                        { val: 'AVAILABLE', label: '🟢 접수/진행중', activeClass: 'bg-emerald-600 text-white border-emerald-600 shadow-md ring-2 ring-emerald-500/20' },
-                        { val: 'CONTRACTED', label: '🔴 판매완료', activeClass: 'bg-rose-600 text-white border-rose-600 shadow-md ring-2 ring-rose-500/20' },
-                        { val: 'HOLD', label: '🟡 보류', activeClass: 'bg-amber-500 text-white border-amber-500 shadow-md ring-2 ring-amber-500/20' },
-                      ].map((s) => {
-                        const isSelected = status === s.val;
-                        return (
-                          <button
-                            key={s.val}
-                            type="button"
-                            onClick={() => setStatus(s.val as PropertyStatus)}
-                            className={`py-2.5 text-xs sm:text-sm font-black rounded-xl border transition-all text-center cursor-pointer ${
-                              isSelected
-                                ? s.activeClass
-                                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
-                            }`}
-                          >
-                            {s.label}
-                          </button>
-                        );
-                      })}
-                    </div>
+                {/* 매물 거래 상태 (진행중 / 판매완료 / 보류) */}
+                <div className="p-4 bg-slate-50/80 rounded-xl border border-slate-200 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+                      <CheckCircle2 className="w-4 h-4 text-blue-600" />
+                      <span>매물 거래 상태 *</span>
+                    </label>
+                    <span className="text-xs font-semibold text-slate-500">
+                      (매물이 판매되면 &apos;판매완료&apos;를 선택하세요)
+                    </span>
                   </div>
-
-                  {/* 거래유형 (상가점포는 전세 제외하고 매매 / 월세만 노출) */}
-                  <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <label className="text-sm font-bold text-slate-800">
-                        거래유형 선택 *
-                      </label>
-                      {propertyType === 'STORE' && (
-                        <span className="text-xs font-bold text-amber-800 bg-amber-100/90 px-2.5 py-0.5 rounded-md border border-amber-300">
-                          ※ 상가는 전세 거래가 없으므로 전세 항목이 제외됩니다 (매매 · 월세 전용)
-                        </span>
-                      )}
-                    </div>
-                    <div className={`grid ${propertyType === 'STORE' ? 'grid-cols-2' : 'grid-cols-3'} gap-2.5`}>
-                      {(propertyType === 'STORE' ? (['매매', '월세'] as TransactionType[]) : (['매매', '전세', '월세'] as TransactionType[])).map((t) => (
+                  <div className="grid grid-cols-3 gap-2.5">
+                    {[
+                      { val: 'AVAILABLE', label: '🟢 접수/진행중', activeClass: 'bg-emerald-600 text-white border-emerald-600 shadow-md ring-2 ring-emerald-500/20' },
+                      { val: 'CONTRACTED', label: '🔴 판매완료', activeClass: 'bg-rose-600 text-white border-rose-600 shadow-md ring-2 ring-rose-500/20' },
+                      { val: 'HOLD', label: '🟡 보류', activeClass: 'bg-amber-500 text-white border-amber-500 shadow-md ring-2 ring-amber-500/20' },
+                    ].map((s) => {
+                      const isSelected = status === s.val;
+                      return (
                         <button
-                          key={t}
+                          key={s.val}
                           type="button"
-                          onClick={() => setTransactionType(t)}
-                          className={`py-3 text-sm font-extrabold rounded-xl border transition-all ${
-                            transactionType === t
-                              ? 'bg-slate-900 text-white border-slate-900 shadow-md ring-2 ring-slate-900/20'
-                              : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
-                          }`}
+                          onClick={() => setStatus(s.val as PropertyStatus)}
+                          className={`py-2.5 text-xs sm:text-sm font-black rounded-xl border transition-all text-center cursor-pointer ${isSelected
+                            ? s.activeClass
+                            : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                            }`}
                         >
-                          {t}
+                          {s.label}
                         </button>
-                      ))}
-                    </div>
+                      );
+                    })}
                   </div>
+                </div>
 
-                  {/* 가격 조건 및 조정가능한 금액 */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-white p-4 rounded-xl border border-slate-200">
-                    {transactionType === '매매' && (
-                      <>
-                        <div className="sm:col-span-1">
-                          <label className="block text-sm font-bold text-slate-800 mb-1.5">
-                            매매가액 (만원) *
-                          </label>
-                          <input
-                            type="number"
-                            value={price}
-                            onChange={(e) => setPrice(e.target.value)}
-                            placeholder="예: 185000 (18억 5천만원)"
-                            className="w-full text-base px-3.5 py-2.5 bg-blue-50/50 border border-blue-300 rounded-xl focus:ring-2 focus:ring-blue-500 font-extrabold text-blue-950"
-                          />
-                        </div>
-                        <div className="sm:col-span-1">
-                          <label className="block text-sm font-bold text-indigo-900 mb-1.5 flex items-center justify-between">
-                            <span>조정가능한 매매가액 (만원)</span>
-                            <span className="text-[11px] font-medium text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded">직접 입력 가능</span>
-                          </label>
-                          <input
-                            type="text"
-                            value={negotiablePrice}
-                            onChange={(e) => setNegotiablePrice(e.target.value)}
-                            placeholder="예: 17000 (직접 입력 가능, 협의선)"
-                            className="w-full text-base px-3.5 py-2.5 bg-indigo-50/40 border border-indigo-200 rounded-xl focus:ring-2 focus:ring-indigo-500 font-bold text-indigo-950"
-                          />
-                        </div>
-                      </>
+                {/* 거래유형 (상가점포는 전세 제외하고 매매 / 월세만 노출) */}
+                <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="text-sm font-bold text-slate-800">
+                      거래유형 선택 *
+                    </label>
+                    {propertyType === 'STORE' && (
+                      <span className="text-xs font-bold text-amber-800 bg-amber-100/90 px-2.5 py-0.5 rounded-md border border-amber-300">
+                        ※ 상가는 전세 거래가 없으므로 전세 항목이 제외됩니다 (매매 · 월세 전용)
+                      </span>
                     )}
-                    {transactionType === '전세' && (
-                      <>
-                        <div className="sm:col-span-1">
+                  </div>
+                  <div className={`grid ${propertyType === 'STORE' ? 'grid-cols-2' : 'grid-cols-3'} gap-2.5`}>
+                    {(propertyType === 'STORE' ? (['매매', '월세'] as TransactionType[]) : (['매매', '전세', '월세'] as TransactionType[])).map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => setTransactionType(t)}
+                        className={`py-3 text-sm font-extrabold rounded-xl border transition-all ${transactionType === t
+                          ? 'bg-slate-900 text-white border-slate-900 shadow-md ring-2 ring-slate-900/20'
+                          : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                          }`}
+                      >
+                        {t}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* 가격 조건 및 조정가능한 금액 */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-white p-4 rounded-xl border border-slate-200">
+                  {transactionType === '매매' && (
+                    <>
+                      <div className="sm:col-span-1">
+                        <label className="block text-sm font-bold text-slate-800 mb-1.5">
+                          매매가액 (만원) *
+                        </label>
+                        <input
+                          type="number"
+                          value={price}
+                          onChange={(e) => setPrice(e.target.value)}
+                          placeholder="예: 185000 (18억 5천만원)"
+                          className="w-full text-base px-3.5 py-2.5 bg-blue-50/50 border border-blue-300 rounded-xl focus:ring-2 focus:ring-blue-500 font-extrabold text-blue-950"
+                        />
+                      </div>
+                      <div className="sm:col-span-1">
+                        <label className="block text-sm font-bold text-indigo-900 mb-1.5 flex items-center justify-between">
+                          <span>조정가능한 매매가액 (만원)</span>
+                          <span className="text-[11px] font-medium text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded">직접 입력 가능</span>
+                        </label>
+                        <input
+                          type="text"
+                          value={negotiablePrice}
+                          onChange={(e) => setNegotiablePrice(e.target.value)}
+                          placeholder="예: 17000 (직접 입력 가능, 협의선)"
+                          className="w-full text-base px-3.5 py-2.5 bg-indigo-50/40 border border-indigo-200 rounded-xl focus:ring-2 focus:ring-indigo-500 font-bold text-indigo-950"
+                        />
+                      </div>
+                    </>
+                  )}
+                  {transactionType === '전세' && (
+                    <>
+                      <div className="sm:col-span-1">
+                        <label className="block text-sm font-bold text-slate-800 mb-1.5">
+                          전세 보증금 (만원) *
+                        </label>
+                        <input
+                          type="number"
+                          value={deposit}
+                          onChange={(e) => setDeposit(e.target.value)}
+                          placeholder="예: 95000 (9억 5천만원)"
+                          className="w-full text-base px-3.5 py-2.5 bg-blue-50/50 border border-blue-300 rounded-xl focus:ring-2 focus:ring-blue-500 font-extrabold text-blue-950"
+                        />
+                      </div>
+                      <div className="sm:col-span-1">
+                        <label className="block text-sm font-bold text-indigo-900 mb-1.5 flex items-center justify-between">
+                          <span>조정가능한 전세 보증금 (만원)</span>
+                          <span className="text-[11px] font-medium text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded">직접 입력 가능</span>
+                        </label>
+                        <input
+                          type="text"
+                          value={negotiableDeposit}
+                          onChange={(e) => setNegotiableDeposit(e.target.value)}
+                          placeholder="예: 90000 (직접 입력 가능, 협의선)"
+                          className="w-full text-base px-3.5 py-2.5 bg-indigo-50/40 border border-indigo-200 rounded-xl focus:ring-2 focus:ring-indigo-500 font-bold text-indigo-950"
+                        />
+                      </div>
+                    </>
+                  )}
+                  {transactionType === '월세' && (
+                    <>
+                      <div className="sm:col-span-1 space-y-3">
+                        <div>
                           <label className="block text-sm font-bold text-slate-800 mb-1.5">
-                            전세 보증금 (만원) *
+                            보증금 (만원) *
                           </label>
                           <input
                             type="number"
                             value={deposit}
                             onChange={(e) => setDeposit(e.target.value)}
-                            placeholder="예: 95000 (9억 5천만원)"
+                            placeholder="예: 5000"
                             className="w-full text-base px-3.5 py-2.5 bg-blue-50/50 border border-blue-300 rounded-xl focus:ring-2 focus:ring-blue-500 font-extrabold text-blue-950"
                           />
                         </div>
-                        <div className="sm:col-span-1">
-                          <label className="block text-sm font-bold text-indigo-900 mb-1.5 flex items-center justify-between">
-                            <span>조정가능한 전세 보증금 (만원)</span>
-                            <span className="text-[11px] font-medium text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded">직접 입력 가능</span>
+                        <div>
+                          <label className="block text-xs font-bold text-indigo-900 mb-1 flex items-center justify-between">
+                            <span>조정가능한 보증금 (만원)</span>
+                            <span className="text-[10px] text-indigo-600 font-normal">직접 입력</span>
                           </label>
                           <input
                             type="text"
                             value={negotiableDeposit}
                             onChange={(e) => setNegotiableDeposit(e.target.value)}
-                            placeholder="예: 90000 (직접 입력 가능, 협의선)"
-                            className="w-full text-base px-3.5 py-2.5 bg-indigo-50/40 border border-indigo-200 rounded-xl focus:ring-2 focus:ring-indigo-500 font-bold text-indigo-950"
+                            placeholder="예: 4000 (직접 입력)"
+                            className="w-full text-sm px-3.5 py-2 bg-indigo-50/40 border border-indigo-200 rounded-xl focus:ring-2 focus:ring-indigo-500 font-bold text-indigo-950"
                           />
                         </div>
-                      </>
-                    )}
-                    {transactionType === '월세' && (
-                      <>
-                        <div className="sm:col-span-1 space-y-3">
+                      </div>
+                      <div className="sm:col-span-1 space-y-3">
+                        <div>
+                          <div className="flex items-center justify-between mb-1.5">
+                            <label className="block text-sm font-bold text-slate-800">
+                              월 임대료 (만원) *
+                            </label>
+                            <label className="inline-flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer select-none font-medium hover:text-blue-600">
+                              <input
+                                type="checkbox"
+                                checked={isMonthlyRentVat}
+                                onChange={(e) => {
+                                  setIsMonthlyRentVat(e.target.checked);
+                                  if (propertyType === 'STORE') {
+                                    setStoreData((prev: any) => ({ ...prev, monthlyRentVat: e.target.checked }));
+                                  } else if (propertyType === 'OFFICE') {
+                                    setOfficeData((prev: any) => ({ ...prev, monthlyRentVat: e.target.checked }));
+                                  }
+                                }}
+                                className="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer"
+                              />
+                              <span>부가세 별도</span>
+                            </label>
+                          </div>
+                          <input
+                            type="number"
+                            value={monthlyRent}
+                            onChange={(e) => setMonthlyRent(e.target.value)}
+                            placeholder="예: 60"
+                            className="w-full text-base px-3.5 py-2.5 bg-blue-50/50 border border-blue-300 rounded-xl focus:ring-2 focus:ring-blue-500 font-extrabold text-blue-950"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold text-indigo-900 mb-1 flex items-center justify-between">
+                            <span>조정가능한 월 임대료 (만원)</span>
+                            <span className="text-[10px] text-indigo-600 font-normal">직접 입력</span>
+                          </label>
+                          <input
+                            type="text"
+                            value={negotiableMonthlyRent}
+                            onChange={(e) => setNegotiableMonthlyRent(e.target.value)}
+                            placeholder="예: 320 (직접 입력)"
+                            className="w-full text-sm px-3.5 py-2 bg-indigo-50/40 border border-indigo-200 rounded-xl focus:ring-2 focus:ring-indigo-500 font-bold text-indigo-950"
+                          />
+                        </div>
+                      </div>
+                    </>
+                  )}
+
+                  {/* 아파트/주택/상가점포/사무실에 전세나 월세일 경우: 조정가능한 보증금 바로 밑에 매수가, 대출금액, 현시세 및 보충 내용 직접 입력 */}
+                  {(transactionType === '전세' || transactionType === '월세') &&
+                    ['APARTMENT', 'HOUSE', 'STORE', 'OFFICE'].includes(propertyType) && (
+                      <div className="sm:col-span-2 pt-3 border-t border-slate-200 space-y-3">
+                        <div className="flex items-center justify-between">
+                          <label className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+                            <ShieldCheck className="w-4 h-4 text-indigo-600" />
+                            <span>시세 및 대출 정보 (매수가 · 대출금액 · 현시세)</span>
+                          </label>
+                          <span className="text-xs font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">
+                            {PROPERTY_TYPE_LABELS[propertyType]} {transactionType} 전용
+                          </span>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          {/* 매수가 */}
                           <div>
                             <label className="block text-sm font-bold text-slate-800 mb-1.5">
-                              보증금 (만원) *
-                            </label>
-                            <input
-                              type="number"
-                              value={deposit}
-                              onChange={(e) => setDeposit(e.target.value)}
-                              placeholder="예: 5000"
-                              className="w-full text-base px-3.5 py-2.5 bg-blue-50/50 border border-blue-300 rounded-xl focus:ring-2 focus:ring-blue-500 font-extrabold text-blue-950"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-xs font-bold text-indigo-900 mb-1 flex items-center justify-between">
-                              <span>조정가능한 보증금 (만원)</span>
-                              <span className="text-[10px] text-indigo-600 font-normal">직접 입력</span>
+                              매수가 (직접 입력)
                             </label>
                             <input
                               type="text"
-                              value={negotiableDeposit}
-                              onChange={(e) => setNegotiableDeposit(e.target.value)}
-                              placeholder="예: 4000 (직접 입력)"
-                              className="w-full text-sm px-3.5 py-2 bg-indigo-50/40 border border-indigo-200 rounded-xl focus:ring-2 focus:ring-indigo-500 font-bold text-indigo-950"
+                              value={purchasePrice}
+                              onChange={(e) => setPurchasePrice(e.target.value)}
+                              placeholder="예: 3억 5,000만원 등 직접 입력"
+                              className="w-full text-base px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 font-medium text-slate-900"
+                            />
+                          </div>
+
+                          {/* 대출금액 */}
+                          <div>
+                            <label className="block text-sm font-bold text-slate-800 mb-1.5">
+                              대출금액 (직접 입력)
+                            </label>
+                            <input
+                              type="text"
+                              value={collateral}
+                              onChange={(e) => setCollateral(e.target.value)}
+                              placeholder="예: 대출 없음, 1억 2,000만원 등 직접 입력"
+                              className="w-full text-base px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 font-medium text-slate-900"
+                            />
+                          </div>
+
+                          {/* 현시세 */}
+                          <div>
+                            <label className="block text-sm font-bold text-slate-800 mb-1.5">
+                              현시세 (직접 입력)
+                            </label>
+                            <input
+                              type="text"
+                              value={currentMarketPrice}
+                              onChange={(e) => setCurrentMarketPrice(e.target.value)}
+                              placeholder="예: 4억 2,000만원 등 직접 입력"
+                              className="w-full text-base px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 font-medium text-slate-900"
                             />
                           </div>
                         </div>
-                        <div className="sm:col-span-1 space-y-3">
-                          <div>
-                            <div className="flex items-center justify-between mb-1.5">
-                              <label className="block text-sm font-bold text-slate-800">
-                                월 임대료 (만원) *
-                              </label>
-                              <label className="inline-flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer select-none font-medium hover:text-blue-600">
+
+                        {/* 현시세 기준 / 보충 내용: 탁감금액, 주위 실거래가, 계산 내용 등 직접 입력 */}
+                        <div>
+                          <div className="flex flex-wrap items-center justify-between gap-1 mb-1.5">
+                            <label className="block text-sm font-bold text-slate-800">
+                              현시세 기준 / 보충 내용 (탁감금액, 주위 실거래가, 계산 내용 등 직접 입력)
+                            </label>
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-xs text-slate-500 font-medium mr-0.5">빠른 선택:</span>
+                              {['탁감금액 기준', '주위 실거래가 기준', '계산 내용', '국토부 실거래가', 'KB부동산 시세'].map((basis) => (
+                                <button
+                                  key={basis}
+                                  type="button"
+                                  onClick={() => setMarketPriceBasis(basis)}
+                                  className={'px-2 py-0.5 text-xs font-bold rounded-lg border transition-all cursor-pointer ' + (marketPriceBasis === basis ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100 hover:border-slate-300')}
+                                >
+                                  {basis}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                          <input
+                            type="text"
+                            value={marketPriceBasis}
+                            onChange={(e) => setMarketPriceBasis(e.target.value)}
+                            placeholder="예: 탁감금액 기준, 주위 실거래가 기준 또는 계산한 내용 등 직접 입력"
+                            className="w-full text-base px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 font-medium text-slate-900"
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                  {/* 임대차 시: 보증금란 밑 관리비/부가세/관리비 내역 및 입점제한업종 추가 */}
+                  {transactionType !== '매매' && (
+                    <div className="sm:col-span-2 pt-3 border-t border-slate-200 space-y-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        {/* 관리비란 */}
+                        <div>
+                          <div className="flex items-center justify-between mb-1.5">
+                            <label className="block text-sm font-bold text-slate-800">
+                              관리비 (만원)
+                            </label>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const nextNoFee = !isNoMaintenanceFee;
+                                  setIsNoMaintenanceFee(nextNoFee);
+                                  if (nextNoFee) {
+                                    setMaintenanceFee('0');
+                                  }
+                                }}
+                                className={`px-2 py-0.5 text-xs font-bold rounded border transition-all cursor-pointer ${isNoMaintenanceFee
+                                  ? 'bg-blue-600 text-white border-blue-600 shadow-2xs'
+                                  : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
+                                  }`}
+                              >
+                                ✓ [관리비 없음] 설정
+                              </button>
+                              <label className="inline-flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer select-none font-semibold hover:text-blue-600">
                                 <input
                                   type="checkbox"
-                                  checked={isMonthlyRentVat}
-                                  onChange={(e) => {
-                                    setIsMonthlyRentVat(e.target.checked);
-                                    if (propertyType === 'STORE') {
-                                      setStoreData((prev: any) => ({ ...prev, monthlyRentVat: e.target.checked }));
-                                    } else if (propertyType === 'OFFICE') {
-                                      setOfficeData((prev: any) => ({ ...prev, monthlyRentVat: e.target.checked }));
-                                    }
-                                  }}
+                                  checked={isMaintenanceFeeVat}
+                                  onChange={(e) => setIsMaintenanceFeeVat(e.target.checked)}
                                   className="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer"
                                 />
                                 <span>부가세 별도</span>
                               </label>
                             </div>
-                            <input
-                              type="number"
-                              value={monthlyRent}
-                              onChange={(e) => setMonthlyRent(e.target.value)}
-                              placeholder="예: 60"
-                              className="w-full text-base px-3.5 py-2.5 bg-blue-50/50 border border-blue-300 rounded-xl focus:ring-2 focus:ring-blue-500 font-extrabold text-blue-950"
-                            />
                           </div>
-                          <div>
-                            <label className="block text-xs font-bold text-indigo-900 mb-1 flex items-center justify-between">
-                              <span>조정가능한 월 임대료 (만원)</span>
-                              <span className="text-[10px] text-indigo-600 font-normal">직접 입력</span>
-                            </label>
-                            <input
-                              type="text"
-                              value={negotiableMonthlyRent}
-                              onChange={(e) => setNegotiableMonthlyRent(e.target.value)}
-                              placeholder="예: 320 (직접 입력)"
-                              className="w-full text-sm px-3.5 py-2 bg-indigo-50/40 border border-indigo-200 rounded-xl focus:ring-2 focus:ring-indigo-500 font-bold text-indigo-950"
-                            />
-                          </div>
-                        </div>
-                      </>
-                    )}
-
-                    {/* 아파트/주택/상가점포/사무실에 전세나 월세일 경우: 조정가능한 보증금 바로 밑에 매수가, 대출금액, 현시세 및 보충 내용 직접 입력 */}
-                    {(transactionType === '전세' || transactionType === '월세') &&
-                      ['APARTMENT', 'HOUSE', 'STORE', 'OFFICE'].includes(propertyType) && (
-                        <div className="sm:col-span-2 pt-3 border-t border-slate-200 space-y-3">
-                          <div className="flex items-center justify-between">
-                            <label className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-                              <ShieldCheck className="w-4 h-4 text-indigo-600" />
-                              <span>시세 및 대출 정보 (매수가 · 대출금액 · 현시세)</span>
-                            </label>
-                            <span className="text-xs font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">
-                              {PROPERTY_TYPE_LABELS[propertyType]} {transactionType} 전용
-                            </span>
-                          </div>
-
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                            {/* 매수가 */}
-                            <div>
-                              <label className="block text-sm font-bold text-slate-800 mb-1.5">
-                                매수가 (직접 입력)
-                              </label>
-                              <input
-                                type="text"
-                                value={purchasePrice}
-                                onChange={(e) => setPurchasePrice(e.target.value)}
-                                placeholder="예: 3억 5,000만원 등 직접 입력"
-                                className="w-full text-base px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 font-medium text-slate-900"
-                              />
-                            </div>
-
-                            {/* 대출금액 */}
-                            <div>
-                              <label className="block text-sm font-bold text-slate-800 mb-1.5">
-                                대출금액 (직접 입력)
-                              </label>
-                              <input
-                                type="text"
-                                value={collateral}
-                                onChange={(e) => setCollateral(e.target.value)}
-                                placeholder="예: 대출 없음, 1억 2,000만원 등 직접 입력"
-                                className="w-full text-base px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 font-medium text-slate-900"
-                              />
-                            </div>
-
-                            {/* 현시세 */}
-                            <div>
-                              <label className="block text-sm font-bold text-slate-800 mb-1.5">
-                                현시세 (직접 입력)
-                              </label>
-                              <input
-                                type="text"
-                                value={currentMarketPrice}
-                                onChange={(e) => setCurrentMarketPrice(e.target.value)}
-                                placeholder="예: 4억 2,000만원 등 직접 입력"
-                                className="w-full text-base px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 font-medium text-slate-900"
-                              />
-                            </div>
-                          </div>
-
-                          {/* 현시세 기준 / 보충 내용: 탁감금액, 주위 실거래가, 계산 내용 등 직접 입력 */}
-                          <div>
-                            <div className="flex flex-wrap items-center justify-between gap-1 mb-1.5">
-                              <label className="block text-sm font-bold text-slate-800">
-                                현시세 기준 / 보충 내용 (탁감금액, 주위 실거래가, 계산 내용 등 직접 입력)
-                              </label>
-                              <div className="flex items-center gap-1.5">
-                                <span className="text-xs text-slate-500 font-medium mr-0.5">빠른 선택:</span>
-                                {['탁감금액 기준', '주위 실거래가 기준', '계산 내용', '국토부 실거래가', 'KB부동산 시세'].map((basis) => (
-                                  <button
-                                    key={basis}
-                                    type="button"
-                                    onClick={() => setMarketPriceBasis(basis)}
-                                    className={'px-2 py-0.5 text-xs font-bold rounded-lg border transition-all cursor-pointer ' + (marketPriceBasis === basis ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100 hover:border-slate-300')}
-                                  >
-                                    {basis}
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-                            <input
-                              type="text"
-                              value={marketPriceBasis}
-                              onChange={(e) => setMarketPriceBasis(e.target.value)}
-                              placeholder="예: 탁감금액 기준, 주위 실거래가 기준 또는 계산한 내용 등 직접 입력"
-                              className="w-full text-base px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 font-medium text-slate-900"
-                            />
-                          </div>
-                        </div>
-                      )}
-
-                    {/* 임대차 시: 보증금란 밑 관리비/부가세/관리비 내역 및 입점제한업종 추가 */}
-                    {transactionType !== '매매' && (
-                      <div className="sm:col-span-2 pt-3 border-t border-slate-200 space-y-3">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                          {/* 관리비란 */}
-                          <div>
-                            <div className="flex items-center justify-between mb-1.5">
-                              <label className="block text-sm font-bold text-slate-800">
-                                관리비 (만원)
-                              </label>
-                              <div className="flex items-center gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const nextNoFee = !isNoMaintenanceFee;
-                                    setIsNoMaintenanceFee(nextNoFee);
-                                    if (nextNoFee) {
-                                      setMaintenanceFee('0');
-                                    }
-                                  }}
-                                  className={`px-2 py-0.5 text-xs font-bold rounded border transition-all cursor-pointer ${
-                                    isNoMaintenanceFee
-                                      ? 'bg-blue-600 text-white border-blue-600 shadow-2xs'
-                                      : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
-                                  }`}
-                                >
-                                  ✓ [관리비 없음] 설정
-                                </button>
-                                <label className="inline-flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer select-none font-semibold hover:text-blue-600">
-                                  <input
-                                    type="checkbox"
-                                    checked={isMaintenanceFeeVat}
-                                    onChange={(e) => setIsMaintenanceFeeVat(e.target.checked)}
-                                    className="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer"
-                                  />
-                                  <span>부가세 별도</span>
-                                </label>
-                              </div>
-                            </div>
-                            <input
-                              type="number"
-                              disabled={isNoMaintenanceFee}
-                              value={isNoMaintenanceFee ? '0' : maintenanceFee}
-                              onChange={(e) => setMaintenanceFee(e.target.value)}
-                              placeholder={isNoMaintenanceFee ? '0 (관리비 없음)' : '예: 25'}
-                              className={`w-full text-base px-3.5 py-2.5 rounded-xl border font-bold transition-all ${
-                                isNoMaintenanceFee
-                                  ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
-                                  : 'bg-white border-slate-300 text-slate-900 focus:ring-2 focus:ring-blue-500 font-extrabold'
+                          <input
+                            type="number"
+                            disabled={isNoMaintenanceFee}
+                            value={isNoMaintenanceFee ? '0' : maintenanceFee}
+                            onChange={(e) => setMaintenanceFee(e.target.value)}
+                            placeholder={isNoMaintenanceFee ? '0 (관리비 없음)' : '예: 25'}
+                            className={`w-full text-base px-3.5 py-2.5 rounded-xl border font-bold transition-all ${isNoMaintenanceFee
+                              ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
+                              : 'bg-white border-slate-300 text-slate-900 focus:ring-2 focus:ring-blue-500 font-extrabold'
                               }`}
-                            />
-                          </div>
-
-                          {/* 관리비 내역 직접 입력 */}
-                          <div>
-                            <label className="block text-sm font-bold text-slate-800 mb-1.5">
-                              관리비 내역 (직접 입력)
-                            </label>
-                            <input
-                              type="text"
-                              value={maintenanceFeeDetails}
-                              onChange={(e) => setMaintenanceFeeDetails(e.target.value)}
-                              placeholder="예: 청소비, 승강기 유지비, 공용전기, 수도료 포함 등"
-                              className="w-full text-base px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 font-medium text-slate-900"
-                            />
-                          </div>
-                        </div>
-
-                        {/* 입점 안되는 업종 직접 입력 */}
-                        <div>
-                          <label className="block text-sm font-bold text-rose-800 mb-1.5 flex items-center justify-between">
-                            <span className="flex items-center gap-1.5">
-                              <span className="px-1.5 py-0.5 bg-rose-100 text-rose-700 rounded text-xs font-black">제한</span>
-                              <span>입점 안되는 업종 (직접 입력 가능)</span>
-                            </span>
-                            <span className="text-xs font-normal text-slate-500">
-                              (건물주 금지 업종 또는 동종업종 제한 등 직접 입력)
-                            </span>
-                          </label>
-                          <input
-                            type="text"
-                            value={restrictedBusinessTypes}
-                            onChange={(e) => setRestrictedBusinessTypes(e.target.value)}
-                            placeholder="예: 냄새 심한 고기집/생선구이 불가, 유흥주점 불가, 커피전문점 동종제한 등"
-                            className="w-full text-base px-3.5 py-2.5 bg-rose-50/40 border border-rose-200 rounded-xl focus:ring-2 focus:ring-rose-500 font-medium text-slate-900"
                           />
                         </div>
 
-                      </div>
-                    )}
-                  </div>
-
-                  {/* ======================================================== */}
-                  {/* 방향 8방위 버튼 칩 & 방향 기준 3옵션 */}
-                  {/* ======================================================== */}
-                  {propertyType === 'LAND' ? (
-                    <div className="p-4 bg-emerald-50/50 rounded-2xl border-2 border-emerald-300 space-y-4 shadow-2xs">
-                      {/* 토지 전용 헤더 */}
-                      <div className="flex items-center justify-between pb-2 border-b border-emerald-200">
-                        <div className="flex items-center gap-2">
-                          <div className="p-1.5 rounded-lg bg-emerald-600 text-white shadow-xs">
-                            <Compass className="w-4 h-4" />
-                          </div>
-                          <div>
-                            <h4 className="text-sm font-extrabold text-emerald-950 flex items-center gap-1.5">
-                              토지 필수 입지 및 환경 조건 (도로·조망·지세)
-                              <span className="text-[11px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded">
-                                토지 가치 핵심 결정 요소
-                              </span>
-                            </h4>
-                            <p className="text-xs text-emerald-700">
-                              건축 인허가 가능 여부, 일조권 사선제한 완화, 토목공사 비용 및 프리미엄을 좌우하는 4대 필수 지표입니다.
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* 1. 도로의 방향 (접도 조건) */}
-                      <div className="p-3.5 bg-white rounded-xl border border-emerald-200/90 shadow-2xs space-y-2.5">
-                        <div className="flex items-center justify-between">
-                          <label className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                            <span className="w-2 h-2 rounded-full bg-blue-600"></span>
-                            <span>1. 도로의 방향 (접도 조건) *</span>
+                        {/* 관리비 내역 직접 입력 */}
+                        <div>
+                          <label className="block text-sm font-bold text-slate-800 mb-1.5">
+                            관리비 내역 (직접 입력)
                           </label>
-                          <span className="text-[11px] font-extrabold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded">
-                            선택: {landData.roadDirection || '미선택'}
-                          </span>
-                        </div>
-
-                        {/* 사용자 요청 설명문 */}
-                        <div className="p-2.5 bg-blue-50/60 rounded-lg border border-blue-100 text-[11px] text-blue-900 leading-relaxed">
-                          <p className="font-semibold mb-1">
-                            📌 <strong>토지가 어느 방향의 도로(북측 도로, 남측 도로 등)에 접해 있는지는</strong> 건축법상 도로 여부, 일조권 제한(북측 도로 인접 대지 완화 등), 차량 진출입 방향을 결정하는 핵심 요소입니다.
-                          </p>
-                          <p className="text-slate-600">
-                            예를 들어 <strong>&apos;북측 도로&apos;에 접한 땅</strong>은 건축 시 일조권 혜택(북측 원거리 이격)을 받아 건물을 더 높이 지을 수 있는 유리함이 생기기도 합니다.
-                          </p>
-                        </div>
-
-                        {/* 도로 접면 방향 칩 */}
-                        <div>
-                          <span className="text-[11px] font-bold text-slate-600 block mb-1.5">도로 접면 방향 선택</span>
-                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                            {[
-                              { label: '북측 도로 접', tip: '일조권 완화 유리 ⭐' },
-                              { label: '남측 도로 접', tip: '채광/일조 최상' },
-                              { label: '동측 도로 접', tip: '오전 채광' },
-                              { label: '서측 도로 접', tip: '오후 채광' },
-                              { label: '북동 코너 (각지)', tip: '가시성/접근성 우수' },
-                              { label: '남동 코너 (각지)', tip: '선호도 최고' },
-                              { label: '북서 코너 (각지)', tip: '통행량 우수' },
-                              { label: '남서 코너 (각지)', tip: '오후 일조' },
-                              { label: '양면 도로 (통과)', tip: '진출입 2곳 확보' },
-                              { label: '3면 이상 접도', tip: '대지 활용도 극대' },
-                              { label: '도로 미접 (맹지)', tip: '사도/진입로 확보필요' },
-                            ].map((item) => {
-                              const isSelected = landData.roadDirection === item.label;
-                              return (
-                                <button
-                                  key={item.label}
-                                  type="button"
-                                  onClick={() => {
-                                    setLandData({ ...landData, roadDirection: item.label });
-                                    setDirection(item.label.split(' ')[0]);
-                                  }}
-                                  className={`py-2 px-2 text-xs font-bold rounded-lg border transition-all text-left flex flex-col justify-between ${
-                                    isSelected
-                                      ? 'bg-blue-600 text-white border-blue-600 shadow-sm ring-2 ring-blue-500/20'
-                                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                                  }`}
-                                >
-                                  <div className="flex items-center justify-between">
-                                    <span>{item.label}</span>
-                                    {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-                                  </div>
-                                  <span className={`text-[10px] ${isSelected ? 'text-blue-100' : 'text-slate-400'}`}>
-                                    {item.tip}
-                                  </span>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-
-                        {/* 접한 도로 폭 및 포장 상태 */}
-                        <div className="pt-2 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          <div>
-                            <span className="text-[11px] font-bold text-slate-600 block mb-1">접한 도로 폭 (너비)</span>
-                            <div className="grid grid-cols-3 gap-1">
-                              {['4m 미만 (협소)', '4~6m (건축가능)', '8~10m (2차선)', '12~20m (중로)', '20m 이상 (대로)', '맹지'].map((w) => {
-                                const isSelected = landData.roadWidth === w;
-                                return (
-                                  <button
-                                    key={w}
-                                    type="button"
-                                    onClick={() => setLandData({ ...landData, roadWidth: w })}
-                                    className={`py-1.5 px-1 text-[11px] font-bold rounded-md border text-center transition-all ${
-                                      isSelected
-                                        ? 'bg-slate-900 text-white border-slate-900'
-                                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                                    }`}
-                                  >
-                                    {w}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-
-                          <div>
-                            <span className="text-[11px] font-bold text-slate-600 block mb-1">도로 포장 상태</span>
-                            <div className="grid grid-cols-2 gap-1">
-                              {['아스콘 포장도로', '콘크리트 포장', '비포장 (현황도로)', '지적도상 도로'].map((p) => {
-                                const isSelected = landData.roadPavement === p;
-                                return (
-                                  <button
-                                    key={p}
-                                    type="button"
-                                    onClick={() => setLandData({ ...landData, roadPavement: p })}
-                                    className={`py-1.5 px-1 text-[11px] font-bold rounded-md border text-center transition-all ${
-                                      isSelected
-                                        ? 'bg-slate-900 text-white border-slate-900'
-                                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                                    }`}
-                                  >
-                                    {p}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* 2. 조망 방향과 경관 */}
-                      <div className="p-3.5 bg-white rounded-xl border border-emerald-200/90 shadow-2xs space-y-2.5">
-                        <div className="flex items-center justify-between">
-                          <label className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                            <span className="w-2 h-2 rounded-full bg-cyan-600"></span>
-                            <span>2. 조망 방향과 경관 (뷰 View)</span>
-                          </label>
-                          <span className="text-[11px] font-extrabold text-cyan-800 bg-cyan-50 border border-cyan-200 px-2 py-0.5 rounded">
-                            열린 조망: {landData.viewDirection || '남향 조망'}
-                          </span>
-                        </div>
-
-                        {/* 사용자 요청 설명문 */}
-                        <div className="p-2.5 bg-cyan-50/60 rounded-lg border border-cyan-100 text-[11px] text-cyan-950 leading-relaxed">
-                          <p className="font-semibold">
-                            🌊 <strong>바다, 강, 산, 공원 등 멋진 조망(뷰)이 어느 방향으로 열려 있는지가</strong> 토지의 가치와 가격을 크게 좌우합니다. (예: &quot;남향 바다 조망권&quot;, &quot;리버뷰 토지&quot; 등)
-                          </p>
-                        </div>
-
-                        {/* 조망 열린 방향 칩 */}
-                        <div>
-                          <span className="text-[11px] font-bold text-slate-600 block mb-1">조망 열린 방향</span>
-                          <div className="grid grid-cols-4 sm:grid-cols-7 gap-1.5">
-                            {['남향 조망', '남동향 조망', '동향 조망', '남서향 조망', '서향 조망', '북향 조망', '파노라마 360°'].map((v) => {
-                              const isSelected = landData.viewDirection === v;
-                              return (
-                                <button
-                                  key={v}
-                                  type="button"
-                                  onClick={() => setLandData({ ...landData, viewDirection: v })}
-                                  className={`py-1.5 px-1 text-xs font-bold rounded-lg border text-center transition-all ${
-                                    isSelected
-                                      ? 'bg-cyan-700 text-white border-cyan-700 shadow-xs'
-                                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                                  }`}
-                                >
-                                  {v}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-
-                        {/* 경관 종류 태그 칩 */}
-                        <div>
-                          <span className="text-[11px] font-bold text-slate-600 block mb-1">멋진 경관 및 뷰 유형 (선택)</span>
-                          <div className="flex flex-wrap gap-1.5">
-                            {[
-                              '남향 바다 조망권 (오션뷰)',
-                              '탁 트인 강 조망 (리버뷰)',
-                              '호수/저수지 뷰',
-                              '명산/마운틴 뷰',
-                              '숲세권/공원 뷰',
-                              '도심/시티 야경 뷰',
-                              '탁 트인 평야/골프장 뷰',
-                              '종일 일조량 풍부',
-                            ].map((tag) => {
-                              const isSelected = (landData.viewType || '').includes(tag);
-                              return (
-                                <button
-                                  key={tag}
-                                  type="button"
-                                  onClick={() => {
-                                    const current = landData.viewType || '';
-                                    const updated = current.includes(tag)
-                                      ? current.replace(tag, '').replace(/,\s*,/g, ',').trim()
-                                      : current ? `${current}, ${tag}` : tag;
-                                    setLandData({ ...landData, viewType: updated });
-                                  }}
-                                  className={`px-2.5 py-1 text-xs font-bold rounded-full border transition-all ${
-                                    isSelected
-                                      ? 'bg-cyan-100 text-cyan-900 border-cyan-400 ring-1 ring-cyan-400'
-                                      : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                                  }`}
-                                >
-                                  {tag}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-
-                        {/* 조망 직접 설명란 */}
-                        <div>
                           <input
                             type="text"
-                            value={landData.viewDetails || ''}
-                            onChange={(e) => setLandData({ ...landData, viewDetails: e.target.value })}
-                            placeholder="조망 및 경관 상세 설명 (예: 남향 영구 바다 조망권 및 해질녘 낙조 감상 가능)"
-                            className="w-full text-xs px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:ring-2 focus:ring-cyan-500"
+                            value={maintenanceFeeDetails}
+                            onChange={(e) => setMaintenanceFeeDetails(e.target.value)}
+                            placeholder="예: 청소비, 승강기 유지비, 공용전기, 수도료 포함 등"
+                            className="w-full text-base px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 font-medium text-slate-900"
                           />
                         </div>
                       </div>
 
-                      {/* 3. 지세와 경사 방향 */}
-                      <div className="p-3.5 bg-white rounded-xl border border-emerald-200/90 shadow-2xs space-y-2.5">
-                        <div className="flex items-center justify-between">
-                          <label className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                            <span className="w-2 h-2 rounded-full bg-emerald-600"></span>
-                            <span>3. 지세와 경사 방향 *</span>
-                          </label>
-                          <span className="text-[11px] font-extrabold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
-                            지세: {landData.topography || '평지'}
-                          </span>
-                        </div>
-
-                        {/* 사용자 요청 설명문 */}
-                        <div className="p-2.5 bg-emerald-50/60 rounded-lg border border-emerald-100 text-[11px] text-emerald-950 leading-relaxed">
-                          <p className="font-semibold mb-1">
-                            ⛰️ <strong>땅이 어느 쪽으로 기울어져 있는지(경사 방향)에 따라</strong> 토목공사 비용과 배수 계획이 완전히 달라집니다.
-                          </p>
-                          <p className="text-slate-600">
-                            <strong>남향이나 동향으로 완만하게 경사진 땅</strong>이 일조와 배수에 유리해 선호도가 높습니다.
-                          </p>
-                        </div>
-
-                        {/* 지세 및 경사도 칩 */}
-                        <div>
-                          <span className="text-[11px] font-bold text-slate-600 block mb-1">지세 및 경사 방향 선택</span>
-                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                            {[
-                              { label: '평지', tip: '토목비용 최소화' },
-                              { label: '남향 완경사', tip: '일조/배수 최상 ⭐ 선호도 최고' },
-                              { label: '동향 완경사', tip: '오전 일조/배수 양호' },
-                              { label: '서향 완경사', tip: '오후 일조 양호' },
-                              { label: '완경사지', tip: '계단식 조망 건축 용이' },
-                              { label: '급경사지', tip: '옹벽/축대 토목 필요' },
-                              { label: '고지대 (전망형)', tip: '조망 탁월 / 일조 확보' },
-                              { label: '저지대/평탄지', tip: '배수 계획 확인 필요' },
-                            ].map((item) => {
-                              const isSelected = landData.topography === item.label;
-                              return (
-                                <button
-                                  key={item.label}
-                                  type="button"
-                                  onClick={() => setLandData({ ...landData, topography: item.label })}
-                                  className={`py-2 px-2 text-xs font-bold rounded-lg border transition-all text-left flex flex-col justify-between ${
-                                    isSelected
-                                      ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm ring-2 ring-emerald-500/20'
-                                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                                  }`}
-                                >
-                                  <div className="flex items-center justify-between">
-                                    <span>{item.label}</span>
-                                    {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-                                  </div>
-                                  <span className={`text-[10px] ${isSelected ? 'text-emerald-100' : 'text-slate-400'}`}>
-                                    {item.tip}
-                                  </span>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* 4. 토지 형상 (추가 실무 필수 항목) */}
-                      <div className="p-3 bg-white rounded-xl border border-emerald-200/90 shadow-2xs">
-                        <div className="flex items-center justify-between mb-2">
-                          <label className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                            <span className="w-2 h-2 rounded-full bg-slate-700"></span>
-                            <span>4. 토지 형상(모양) 및 필지 상태</span>
-                          </label>
-                          <span className="text-[11px] font-bold text-slate-600">
-                            형상: {landData.landShape || '정방형 (정사각형)'}
-                          </span>
-                        </div>
-                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
-                          {[
-                            { label: '정방형 (정사각형)', tip: '가장 이상적인 모양' },
-                            { label: '장방형 (직사각형)', tip: '건축 활용도 우수' },
-                            { label: '사다리꼴', tip: '무난한 배치 가능' },
-                            { label: '부정형 (불규칙)', tip: '경계측량 권장' },
-                            { label: '자루형 (깃대형)', tip: '진입로 입구 좁음' },
-                          ].map((item) => {
-                            const isSelected = landData.landShape === item.label;
-                            return (
-                              <button
-                                key={item.label}
-                                type="button"
-                                onClick={() => setLandData({ ...landData, landShape: item.label })}
-                                className={`py-1.5 px-2 text-xs font-bold rounded-lg border transition-all text-center ${
-                                  isSelected
-                                    ? 'bg-slate-800 text-white border-slate-800'
-                                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                                }`}
-                              >
-                                <div>{item.label}</div>
-                                <div className={`text-[10px] ${isSelected ? 'text-slate-200' : 'text-slate-400'}`}>{item.tip}</div>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="p-4 bg-slate-50/80 rounded-xl border border-slate-200 space-y-3.5">
-                      
-                      {/* 8방위 버튼 칩 */}
+                      {/* 입점 안되는 업종 직접 입력 */}
                       <div>
-                        <div className="flex items-center justify-between mb-2">
-                          <label className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-                            <Compass className="w-4 h-4 text-blue-600" />
-                            방향 (8방위 칩 선택) *
-                          </label>
-                          <span className="text-xs font-extrabold text-blue-600 bg-blue-100/80 px-2.5 py-1 rounded-md">
-                            현재 선택: {direction}
+                        <label className="block text-sm font-bold text-rose-800 mb-1.5 flex items-center justify-between">
+                          <span className="flex items-center gap-1.5">
+                            <span className="px-1.5 py-0.5 bg-rose-100 text-rose-700 rounded text-xs font-black">제한</span>
+                            <span>입점 안되는 업종 (직접 입력 가능)</span>
                           </span>
-                        </div>
-
-                        <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
-                          {DIRECTION_OPTIONS.map((d) => {
-                            const isSelected = direction === d;
-                            return (
-                              <button
-                                key={d}
-                                type="button"
-                                onClick={() => setDirection(d)}
-                                className={`py-2.5 px-1.5 text-xs sm:text-sm font-bold rounded-xl border transition-all text-center flex items-center justify-center ${
-                                  isSelected
-                                    ? 'bg-blue-600 text-white border-blue-600 shadow-md ring-2 ring-blue-500/20'
-                                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100 hover:border-slate-300'
-                                }`}
-                              >
-                                <span>{d}</span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      {/* 방향 기준 옵션 */}
-                      <div className="pt-3 border-t border-slate-200">
-                        <div className="flex flex-wrap items-center justify-between gap-1 mb-2">
-                          <label className="text-sm font-bold text-slate-800">
-                            방향 기준 옵션
-                          </label>
-                          <span className="text-xs text-slate-500">
-                            (아파트·주택: 거실 창문 / 상가·공장·사무실: 주출입구)
+                          <span className="text-xs font-normal text-slate-500">
+                            (건물주 금지 업종 또는 동종업종 제한 등 직접 입력)
                           </span>
-                        </div>
-
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                          {(DIRECTION_CRITERIA_BY_PROPERTY_TYPE[propertyType] || DIRECTION_CRITERIA_OPTIONS).map((crit) => {
-                            const isSelected = directionCriteria === crit;
-                            return (
-                              <button
-                                key={crit}
-                                type="button"
-                                onClick={() => handleDirectionCriteriaChange(crit)}
-                                className={`py-2.5 px-2 text-xs sm:text-sm font-bold rounded-xl border transition-all text-center flex items-center justify-center gap-1.5 cursor-pointer ${
-                                  isSelected
-                                    ? 'bg-slate-900 text-white border-slate-900 shadow-sm ring-2 ring-blue-500/20'
-                                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
-                                }`}
-                              >
-                                {isSelected && <Check className="w-4 h-4 text-blue-400 stroke-[3]" />}
-                                <span>{crit}</span>
-                              </button>
-                            );
-                          })}
-                        </div>
+                        </label>
+                        <input
+                          type="text"
+                          value={restrictedBusinessTypes}
+                          onChange={(e) => setRestrictedBusinessTypes(e.target.value)}
+                          placeholder="예: 냄새 심한 고기집/생선구이 불가, 유흥주점 불가, 커피전문점 동종제한 등"
+                          className="w-full text-base px-3.5 py-2.5 bg-rose-50/40 border border-rose-200 rounded-xl focus:ring-2 focus:ring-rose-500 font-medium text-slate-900"
+                        />
                       </div>
 
                     </div>
                   )}
+                </div>
+
+                {/* ======================================================== */}
+                {/* 방향 8방위 버튼 칩 & 방향 기준 3옵션 */}
+                {/* ======================================================== */}
+                {propertyType === 'LAND' ? (
+                  <div className="p-4 bg-emerald-50/50 rounded-2xl border-2 border-emerald-300 space-y-4 shadow-2xs">
+                    {/* 토지 전용 헤더 */}
+                    <div className="flex items-center justify-between pb-2 border-b border-emerald-200">
+                      <div className="flex items-center gap-2">
+                        <div className="p-1.5 rounded-lg bg-emerald-600 text-white shadow-xs">
+                          <Compass className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <h4 className="text-sm font-extrabold text-emerald-950 flex items-center gap-1.5">
+                            토지 필수 입지 및 환경 조건 (도로·조망·지세)
+                            <span className="text-[11px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded">
+                              토지 가치 핵심 결정 요소
+                            </span>
+                          </h4>
+                          <p className="text-xs text-emerald-700">
+                            건축 인허가 가능 여부, 일조권 사선제한 완화, 토목공사 비용 및 프리미엄을 좌우하는 4대 필수 지표입니다.
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* 1. 도로의 방향 (접도 조건) */}
+                    <div className="p-3.5 bg-white rounded-xl border border-emerald-200/90 shadow-2xs space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <label className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                          <span className="w-2 h-2 rounded-full bg-blue-600"></span>
+                          <span>1. 도로의 방향 (접도 조건) *</span>
+                        </label>
+                        <span className="text-[11px] font-extrabold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded">
+                          선택: {landData.roadDirection || '미선택'}
+                        </span>
+                      </div>
+
+                      {/* 사용자 요청 설명문 */}
+                      <div className="p-2.5 bg-blue-50/60 rounded-lg border border-blue-100 text-[11px] text-blue-900 leading-relaxed">
+                        <p className="font-semibold mb-1">
+                          📌 <strong>토지가 어느 방향의 도로(북측 도로, 남측 도로 등)에 접해 있는지는</strong> 건축법상 도로 여부, 일조권 제한(북측 도로 인접 대지 완화 등), 차량 진출입 방향을 결정하는 핵심 요소입니다.
+                        </p>
+                        <p className="text-slate-600">
+                          예를 들어 <strong>&apos;북측 도로&apos;에 접한 땅</strong>은 건축 시 일조권 혜택(북측 원거리 이격)을 받아 건물을 더 높이 지을 수 있는 유리함이 생기기도 합니다.
+                        </p>
+                      </div>
+
+                      {/* 도로 접면 방향 칩 */}
+                      <div>
+                        <span className="text-[11px] font-bold text-slate-600 block mb-1.5">도로 접면 방향 선택</span>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                          {[
+                            { label: '북측 도로 접', tip: '일조권 완화 유리 ⭐' },
+                            { label: '남측 도로 접', tip: '채광/일조 최상' },
+                            { label: '동측 도로 접', tip: '오전 채광' },
+                            { label: '서측 도로 접', tip: '오후 채광' },
+                            { label: '북동 코너 (각지)', tip: '가시성/접근성 우수' },
+                            { label: '남동 코너 (각지)', tip: '선호도 최고' },
+                            { label: '북서 코너 (각지)', tip: '통행량 우수' },
+                            { label: '남서 코너 (각지)', tip: '오후 일조' },
+                            { label: '양면 도로 (통과)', tip: '진출입 2곳 확보' },
+                            { label: '3면 이상 접도', tip: '대지 활용도 극대' },
+                            { label: '도로 미접 (맹지)', tip: '사도/진입로 확보필요' },
+                          ].map((item) => {
+                            const isSelected = landData.roadDirection === item.label;
+                            return (
+                              <button
+                                key={item.label}
+                                type="button"
+                                onClick={() => {
+                                  setLandData({ ...landData, roadDirection: item.label });
+                                  setDirection(item.label.split(' ')[0]);
+                                }}
+                                className={`py-2 px-2 text-xs font-bold rounded-lg border transition-all text-left flex flex-col justify-between ${isSelected
+                                  ? 'bg-blue-600 text-white border-blue-600 shadow-sm ring-2 ring-blue-500/20'
+                                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                                  }`}
+                              >
+                                <div className="flex items-center justify-between">
+                                  <span>{item.label}</span>
+                                  {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                                </div>
+                                <span className={`text-[10px] ${isSelected ? 'text-blue-100' : 'text-slate-400'}`}>
+                                  {item.tip}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* 접한 도로 폭 및 포장 상태 */}
+                      <div className="pt-2 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <span className="text-[11px] font-bold text-slate-600 block mb-1">접한 도로 폭 (너비)</span>
+                          <div className="grid grid-cols-3 gap-1">
+                            {['4m 미만 (협소)', '4~6m (건축가능)', '8~10m (2차선)', '12~20m (중로)', '20m 이상 (대로)', '맹지'].map((w) => {
+                              const isSelected = landData.roadWidth === w;
+                              return (
+                                <button
+                                  key={w}
+                                  type="button"
+                                  onClick={() => setLandData({ ...landData, roadWidth: w })}
+                                  className={`py-1.5 px-1 text-[11px] font-bold rounded-md border text-center transition-all ${isSelected
+                                    ? 'bg-slate-900 text-white border-slate-900'
+                                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                                    }`}
+                                >
+                                  {w}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        <div>
+                          <span className="text-[11px] font-bold text-slate-600 block mb-1">도로 포장 상태</span>
+                          <div className="grid grid-cols-2 gap-1">
+                            {['아스콘 포장도로', '콘크리트 포장', '비포장 (현황도로)', '지적도상 도로'].map((p) => {
+                              const isSelected = landData.roadPavement === p;
+                              return (
+                                <button
+                                  key={p}
+                                  type="button"
+                                  onClick={() => setLandData({ ...landData, roadPavement: p })}
+                                  className={`py-1.5 px-1 text-[11px] font-bold rounded-md border text-center transition-all ${isSelected
+                                    ? 'bg-slate-900 text-white border-slate-900'
+                                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                                    }`}
+                                >
+                                  {p}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* 2. 조망 방향과 경관 */}
+                    <div className="p-3.5 bg-white rounded-xl border border-emerald-200/90 shadow-2xs space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <label className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                          <span className="w-2 h-2 rounded-full bg-cyan-600"></span>
+                          <span>2. 조망 방향과 경관 (뷰 View)</span>
+                        </label>
+                        <span className="text-[11px] font-extrabold text-cyan-800 bg-cyan-50 border border-cyan-200 px-2 py-0.5 rounded">
+                          열린 조망: {landData.viewDirection || '남향 조망'}
+                        </span>
+                      </div>
+
+                      {/* 사용자 요청 설명문 */}
+                      <div className="p-2.5 bg-cyan-50/60 rounded-lg border border-cyan-100 text-[11px] text-cyan-950 leading-relaxed">
+                        <p className="font-semibold">
+                          🌊 <strong>바다, 강, 산, 공원 등 멋진 조망(뷰)이 어느 방향으로 열려 있는지가</strong> 토지의 가치와 가격을 크게 좌우합니다. (예: &quot;남향 바다 조망권&quot;, &quot;리버뷰 토지&quot; 등)
+                        </p>
+                      </div>
+
+                      {/* 조망 열린 방향 칩 */}
+                      <div>
+                        <span className="text-[11px] font-bold text-slate-600 block mb-1">조망 열린 방향</span>
+                        <div className="grid grid-cols-4 sm:grid-cols-7 gap-1.5">
+                          {['남향 조망', '남동향 조망', '동향 조망', '남서향 조망', '서향 조망', '북향 조망', '파노라마 360°'].map((v) => {
+                            const isSelected = landData.viewDirection === v;
+                            return (
+                              <button
+                                key={v}
+                                type="button"
+                                onClick={() => setLandData({ ...landData, viewDirection: v })}
+                                className={`py-1.5 px-1 text-xs font-bold rounded-lg border text-center transition-all ${isSelected
+                                  ? 'bg-cyan-700 text-white border-cyan-700 shadow-xs'
+                                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                                  }`}
+                              >
+                                {v}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* 경관 종류 태그 칩 */}
+                      <div>
+                        <span className="text-[11px] font-bold text-slate-600 block mb-1">멋진 경관 및 뷰 유형 (선택)</span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {[
+                            '남향 바다 조망권 (오션뷰)',
+                            '탁 트인 강 조망 (리버뷰)',
+                            '호수/저수지 뷰',
+                            '명산/마운틴 뷰',
+                            '숲세권/공원 뷰',
+                            '도심/시티 야경 뷰',
+                            '탁 트인 평야/골프장 뷰',
+                            '종일 일조량 풍부',
+                          ].map((tag) => {
+                            const isSelected = (landData.viewType || '').includes(tag);
+                            return (
+                              <button
+                                key={tag}
+                                type="button"
+                                onClick={() => {
+                                  const current = landData.viewType || '';
+                                  const updated = current.includes(tag)
+                                    ? current.replace(tag, '').replace(/,\s*,/g, ',').trim()
+                                    : current ? `${current}, ${tag}` : tag;
+                                  setLandData({ ...landData, viewType: updated });
+                                }}
+                                className={`px-2.5 py-1 text-xs font-bold rounded-full border transition-all ${isSelected
+                                  ? 'bg-cyan-100 text-cyan-900 border-cyan-400 ring-1 ring-cyan-400'
+                                  : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                                  }`}
+                              >
+                                {tag}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* 조망 직접 설명란 */}
+                      <div>
+                        <input
+                          type="text"
+                          value={landData.viewDetails || ''}
+                          onChange={(e) => setLandData({ ...landData, viewDetails: e.target.value })}
+                          placeholder="조망 및 경관 상세 설명 (예: 남향 영구 바다 조망권 및 해질녘 낙조 감상 가능)"
+                          className="w-full text-xs px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:ring-2 focus:ring-cyan-500"
+                        />
+                      </div>
+                    </div>
+
+                    {/* 3. 지세와 경사 방향 */}
+                    <div className="p-3.5 bg-white rounded-xl border border-emerald-200/90 shadow-2xs space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <label className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                          <span className="w-2 h-2 rounded-full bg-emerald-600"></span>
+                          <span>3. 지세와 경사 방향 *</span>
+                        </label>
+                        <span className="text-[11px] font-extrabold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
+                          지세: {landData.topography || '평지'}
+                        </span>
+                      </div>
+
+                      {/* 사용자 요청 설명문 */}
+                      <div className="p-2.5 bg-emerald-50/60 rounded-lg border border-emerald-100 text-[11px] text-emerald-950 leading-relaxed">
+                        <p className="font-semibold mb-1">
+                          ⛰️ <strong>땅이 어느 쪽으로 기울어져 있는지(경사 방향)에 따라</strong> 토목공사 비용과 배수 계획이 완전히 달라집니다.
+                        </p>
+                        <p className="text-slate-600">
+                          <strong>남향이나 동향으로 완만하게 경사진 땅</strong>이 일조와 배수에 유리해 선호도가 높습니다.
+                        </p>
+                      </div>
+
+                      {/* 지세 및 경사도 칩 */}
+                      <div>
+                        <span className="text-[11px] font-bold text-slate-600 block mb-1">지세 및 경사 방향 선택</span>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                          {[
+                            { label: '평지', tip: '토목비용 최소화' },
+                            { label: '남향 완경사', tip: '일조/배수 최상 ⭐ 선호도 최고' },
+                            { label: '동향 완경사', tip: '오전 일조/배수 양호' },
+                            { label: '서향 완경사', tip: '오후 일조 양호' },
+                            { label: '완경사지', tip: '계단식 조망 건축 용이' },
+                            { label: '급경사지', tip: '옹벽/축대 토목 필요' },
+                            { label: '고지대 (전망형)', tip: '조망 탁월 / 일조 확보' },
+                            { label: '저지대/평탄지', tip: '배수 계획 확인 필요' },
+                          ].map((item) => {
+                            const isSelected = landData.topography === item.label;
+                            return (
+                              <button
+                                key={item.label}
+                                type="button"
+                                onClick={() => setLandData({ ...landData, topography: item.label })}
+                                className={`py-2 px-2 text-xs font-bold rounded-lg border transition-all text-left flex flex-col justify-between ${isSelected
+                                  ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm ring-2 ring-emerald-500/20'
+                                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                                  }`}
+                              >
+                                <div className="flex items-center justify-between">
+                                  <span>{item.label}</span>
+                                  {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                                </div>
+                                <span className={`text-[10px] ${isSelected ? 'text-emerald-100' : 'text-slate-400'}`}>
+                                  {item.tip}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* 4. 토지 형상 (추가 실무 필수 항목) */}
+                    <div className="p-3 bg-white rounded-xl border border-emerald-200/90 shadow-2xs">
+                      <div className="flex items-center justify-between mb-2">
+                        <label className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                          <span className="w-2 h-2 rounded-full bg-slate-700"></span>
+                          <span>4. 토지 형상(모양) 및 필지 상태</span>
+                        </label>
+                        <span className="text-[11px] font-bold text-slate-600">
+                          형상: {landData.landShape || '정방형 (정사각형)'}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+                        {[
+                          { label: '정방형 (정사각형)', tip: '가장 이상적인 모양' },
+                          { label: '장방형 (직사각형)', tip: '건축 활용도 우수' },
+                          { label: '사다리꼴', tip: '무난한 배치 가능' },
+                          { label: '부정형 (불규칙)', tip: '경계측량 권장' },
+                          { label: '자루형 (깃대형)', tip: '진입로 입구 좁음' },
+                        ].map((item) => {
+                          const isSelected = landData.landShape === item.label;
+                          return (
+                            <button
+                              key={item.label}
+                              type="button"
+                              onClick={() => setLandData({ ...landData, landShape: item.label })}
+                              className={`py-1.5 px-2 text-xs font-bold rounded-lg border transition-all text-center ${isSelected
+                                ? 'bg-slate-800 text-white border-slate-800'
+                                : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                                }`}
+                            >
+                              <div>{item.label}</div>
+                              <div className={`text-[10px] ${isSelected ? 'text-slate-200' : 'text-slate-400'}`}>{item.tip}</div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="p-4 bg-slate-50/80 rounded-xl border border-slate-200 space-y-3.5">
+
+                    {/* 8방위 버튼 칩 */}
+                    <div>
+                      <div className="flex items-center justify-between mb-2">
+                        <label className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+                          <Compass className="w-4 h-4 text-blue-600" />
+                          방향 (8방위 칩 선택) *
+                        </label>
+                        <span className="text-xs font-extrabold text-blue-600 bg-blue-100/80 px-2.5 py-1 rounded-md">
+                          현재 선택: {direction}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
+                        {DIRECTION_OPTIONS.map((d) => {
+                          const isSelected = direction === d;
+                          return (
+                            <button
+                              key={d}
+                              type="button"
+                              onClick={() => setDirection(d)}
+                              className={`py-2.5 px-1.5 text-xs sm:text-sm font-bold rounded-xl border transition-all text-center flex items-center justify-center ${isSelected
+                                ? 'bg-blue-600 text-white border-blue-600 shadow-md ring-2 ring-blue-500/20'
+                                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100 hover:border-slate-300'
+                                }`}
+                            >
+                              <span>{d}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* 방향 기준 옵션 */}
+                    <div className="pt-3 border-t border-slate-200">
+                      <div className="flex flex-wrap items-center justify-between gap-1 mb-2">
+                        <label className="text-sm font-bold text-slate-800">
+                          방향 기준 옵션
+                        </label>
+                        <span className="text-xs text-slate-500">
+                          (아파트·주택: 거실 창문 / 상가·공장·사무실: 주출입구)
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                        {(DIRECTION_CRITERIA_BY_PROPERTY_TYPE[propertyType] || DIRECTION_CRITERIA_OPTIONS).map((crit) => {
+                          const isSelected = directionCriteria === crit;
+                          return (
+                            <button
+                              key={crit}
+                              type="button"
+                              onClick={() => handleDirectionCriteriaChange(crit)}
+                              className={`py-2.5 px-2 text-xs sm:text-sm font-bold rounded-xl border transition-all text-center flex items-center justify-center gap-1.5 cursor-pointer ${isSelected
+                                ? 'bg-slate-900 text-white border-slate-900 shadow-sm ring-2 ring-blue-500/20'
+                                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                                }`}
+                            >
+                              {isSelected && <Check className="w-4 h-4 text-blue-400 stroke-[3]" />}
+                              <span>{crit}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                  </div>
+                )}
 
                 {/* 6. 7가지 매물 세부 폼 (동적 렌더링 - 주택 폼에 에어컨/풀옵션 보강됨) */}
                 <div>
                   {propertyType === 'APARTMENT' && (
-                    <ApartmentForm 
-                      data={apartmentData} 
+                    <ApartmentForm
+                      data={apartmentData}
                       onChange={(updated) => {
                         setApartmentData(updated);
                         if (updated.buildingNo || updated.unitNo) {
@@ -3861,15 +3854,15 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
                             setDetailAddress(combined);
                           }
                         }
-                      }} 
+                      }}
                     />
                   )}
                   {propertyType === 'HOUSE' && (
-                    <HouseForm 
-                      data={houseData} 
-                      onChange={setHouseData} 
-                      transactionType={transactionType} 
-                      ledgerData={ledgerData} 
+                    <HouseForm
+                      data={houseData}
+                      onChange={setHouseData}
+                      transactionType={transactionType}
+                      ledgerData={ledgerData}
                     />
                   )}
                   {propertyType === 'STORE' && (
@@ -3937,29 +3930,29 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
                   {/* 현재 등록된 커스텀 특이 옵션 태그 목록 */}
                   {((propertyType === 'APARTMENT' && apartmentData?.otherOptions) ||
                     (propertyType === 'HOUSE' && houseData?.options)) && (
-                    <div className="flex items-center gap-1.5 flex-wrap pt-1">
-                      <span className="text-[11px] font-bold text-slate-500 mr-1">반영된 옵션:</span>
-                      {(propertyType === 'APARTMENT'
-                        ? apartmentData.otherOptions.split(',').map((s: string) => s.trim()).filter(Boolean)
-                        : houseData.options.split(',').map((s: string) => s.trim()).filter(Boolean)
-                      ).map((opt: string) => (
-                        <span
-                          key={opt}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-white text-slate-800 border border-slate-300 shadow-2xs"
-                        >
-                          <span>{opt}</span>
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveExtraOption(opt)}
-                            className="text-slate-400 hover:text-rose-600 font-bold ml-0.5 cursor-pointer"
-                            title="옵션 삭제"
+                      <div className="flex items-center gap-1.5 flex-wrap pt-1">
+                        <span className="text-[11px] font-bold text-slate-500 mr-1">반영된 옵션:</span>
+                        {(propertyType === 'APARTMENT'
+                          ? apartmentData.otherOptions.split(',').map((s: string) => s.trim()).filter(Boolean)
+                          : houseData.options.split(',').map((s: string) => s.trim()).filter(Boolean)
+                        ).map((opt: string) => (
+                          <span
+                            key={opt}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-white text-slate-800 border border-slate-300 shadow-2xs"
                           >
-                            ✕
-                          </button>
-                        </span>
-                      ))}
-                    </div>
-                  )}
+                            <span>{opt}</span>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveExtraOption(opt)}
+                              className="text-slate-400 hover:text-rose-600 font-bold ml-0.5 cursor-pointer"
+                              title="옵션 삭제"
+                            >
+                              ✕
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
                 </div>
 
                 {/* 상가 임대차 전용: 섹터 6. 권리금·인상조건·광고·원상복구특약 (상담내용 및 매물메모 위로 배치) */}
@@ -4045,7 +4038,7 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
                             <label className="text-sm font-bold text-slate-800">
                               권리금 (만원)
                             </label>
-                            
+
                             {/* [권리금 없음] 토글 버튼 */}
                             <button
                               type="button"
@@ -4059,11 +4052,10 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
                                   negotiablePremium: nextNoPremium ? 0 : storeData.negotiablePremium,
                                 });
                               }}
-                              className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold border transition-all cursor-pointer ${
-                                storeData.isNoPremium
-                                  ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
-                                  : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-100'
-                              }`}
+                              className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold border transition-all cursor-pointer ${storeData.isNoPremium
+                                ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
+                                : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-100'
+                                }`}
                             >
                               <span>✓</span>
                               <span>[권리금 없음] 설정</span>
@@ -4083,11 +4075,10 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
                               });
                             }}
                             placeholder={storeData.isNoPremium ? '0 (무권리)' : '예: 3000 (직접 입력, 무권리 시 0)'}
-                            className={`w-full text-sm px-3.5 py-2.5 border rounded-xl font-bold ${
-                              storeData.isNoPremium
-                                ? 'bg-emerald-50/70 border-emerald-300 text-emerald-900 font-extrabold cursor-not-allowed'
-                                : 'bg-white border-slate-300 focus:ring-2 focus:ring-blue-500 font-extrabold text-slate-900'
-                            }`}
+                            className={`w-full text-sm px-3.5 py-2.5 border rounded-xl font-bold ${storeData.isNoPremium
+                              ? 'bg-emerald-50/70 border-emerald-300 text-emerald-900 font-extrabold cursor-not-allowed'
+                              : 'bg-white border-slate-300 focus:ring-2 focus:ring-blue-500 font-extrabold text-slate-900'
+                              }`}
                           />
                         </div>
 
@@ -4114,11 +4105,10 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
                               });
                             }}
                             placeholder="예: 2500 (직접 입력, 협의 하한선)"
-                            className={`w-full text-sm px-3.5 py-2.5 rounded-xl font-bold border ${
-                              storeData.isNoPremium
-                                ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
-                                : 'bg-white border-slate-300 focus:ring-2 focus:ring-blue-500 text-slate-900'
-                            }`}
+                            className={`w-full text-sm px-3.5 py-2.5 rounded-xl font-bold border ${storeData.isNoPremium
+                              ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
+                              : 'bg-white border-slate-300 focus:ring-2 focus:ring-blue-500 text-slate-900'
+                              }`}
                           />
                         </div>
                       </div>
@@ -4291,11 +4281,10 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
                   handleSubmit(e);
                 }}
                 disabled={submitting}
-                className={`px-5 py-2 text-xs font-bold text-white rounded-lg shadow-sm cursor-pointer ${
-                  isEditMode
-                    ? 'bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 shadow-indigo-500/20'
-                    : 'bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 shadow-blue-500/20'
-                }`}
+                className={`px-5 py-2 text-xs font-bold text-white rounded-lg shadow-sm cursor-pointer ${isEditMode
+                  ? 'bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 shadow-indigo-500/20'
+                  : 'bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 shadow-blue-500/20'
+                  }`}
               >
                 {submitting ? '저장 처리 중...' : isEditMode ? '수정 내용 저장' : '매물 등록 완료'}
               </button>
