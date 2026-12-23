@@ -1034,7 +1034,7 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                                   });
                                 }}
                                 className="px-1.5 py-0.5 text-[10px] font-extrabold rounded-md bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 shadow-2xs flex items-center gap-0.5 transition-all hover:scale-105 active:scale-95 cursor-pointer shrink-0"
-                                title="매물 등록 전체 내용 및 상담메모 전부 요약 보기 / 다운로드(네이버광고용)"
+                                title="매물 등록 전체 내용 및 상담메모 전부 요약 보기 / 다운로드(매물장요약)"
                               >
                                 <FileSpreadsheet className="w-3 h-3 text-purple-600" />
                                 <span>전부요약</span>
@@ -1456,7 +1456,7 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                                   });
                                 }}
                                 className="px-1.5 py-0.5 text-[10px] font-extrabold rounded-md bg-white/95 hover:bg-white text-purple-700 shadow-xs border border-purple-200 flex items-center gap-0.5 transition-all hover:scale-105 active:scale-95 cursor-pointer shrink-0"
-                                title="매물 등록 전체 내용 및 상담메모 전부 요약 보기 / 다운로드(네이버광고용)"
+                                title="매물 등록 전체 내용 및 상담메모 전부 요약 보기 / 다운로드(매물장요약)"
                               >
                                 <FileSpreadsheet className="w-3 h-3 text-purple-600" />
                                 <span>전부요약</span>
@@ -1517,7 +1517,7 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                                   });
                                 }}
                                 className="px-1.5 py-0.5 text-[10px] font-extrabold rounded-md bg-white hover:bg-slate-50 text-purple-700 shadow-xs border border-purple-200 flex items-center gap-0.5 transition-all hover:scale-105 active:scale-95 cursor-pointer shrink-0"
-                                title="매물 등록 전체 내용 및 상담메모 전부 요약 보기 / 다운로드(네이버광고용)"
+                                title="매물 등록 전체 내용 및 상담메모 전부 요약 보기 / 다운로드(매물장요약)"
                               >
                                 <FileSpreadsheet className="w-3 h-3 text-purple-600" />
                                 <span>전부요약</span>

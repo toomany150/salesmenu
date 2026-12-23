@@ -521,7 +521,7 @@ export function generateFullPropertyDetailsSummary(
 }
 
 /**
- * 3. 매물 전부요약 텍스트 파일 다운로드 (파일명: 네이버광고용.txt)
+ * 3. 매물 전부요약 텍스트 파일 다운로드 (파일명: 매물장요약.txt)
  */
 export function downloadNaverAdSummaryFile(
   property: PropertyItem,
@@ -539,7 +539,7 @@ export function downloadNaverAdSummaryFile(
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = '네이버광고용.txt';
+  a.download = '매물장요약.txt';
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

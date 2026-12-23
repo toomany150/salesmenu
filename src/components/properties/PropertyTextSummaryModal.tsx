@@ -305,11 +305,11 @@ export const PropertyTextSummaryModal: React.FC<PropertyTextSummaryModalProps> =
           </div>
 
           <div className="flex items-center gap-2 w-full sm:w-auto flex-wrap">
-            {/* 전부요약 파일 다운로드 버튼 (파일명: 네이버광고용.txt) */}
+            {/* 전부요약 파일 다운로드 버튼 (파일명: 매물장요약.txt) */}
             <button
               type="button"
               onClick={handleDownloadNaverAd}
-              title="현재 전부요약 내용을 '네이버광고용.txt' 파일로 다운로드합니다"
+              title="현재 전부요약 내용을 '매물장요약.txt' 파일로 다운로드합니다"
               className={`flex-1 sm:flex-initial py-2 px-3.5 rounded-xl font-black text-xs sm:text-sm shadow-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                 isDownloaded
                   ? 'bg-emerald-600 hover:bg-emerald-700 text-white ring-2 ring-emerald-300'
@@ -319,7 +319,7 @@ export const PropertyTextSummaryModal: React.FC<PropertyTextSummaryModalProps> =
               {isDownloaded ? (
                 <>
                   <CheckCircle2 className="w-4 h-4 text-white" />
-                  <span>다운로드 완료! (네이버광고용.txt)</span>
+                  <span>다운로드 완료! (매물장요약.txt)</span>
                 </>
               ) : (
                 <>
