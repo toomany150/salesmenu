@@ -131,20 +131,34 @@ export const CustomerList: React.FC<CustomerListProps> = ({
         return false;
       }
 
+      // 0-1. 한 매물의 등기부상 소유주로만 자동 생성된 고객(내놓은 매물 0건)은 별도 카드로 중복 표시하지 않고
+      //       해당 매물의 접수자 카드 안에 하나로 묶어서 표시 (기존 DB 데이터는 100% 보존)
+      const isOwnerOnlyRecord =
+        (c.subType === '등기부소유자' || (c.memo && c.memo.includes('등기부상 소유주'))) &&
+        (!c.properties || c.properties.length === 0);
+      if (isOwnerOnlyRecord) {
+        return false;
+      }
+
       // 1. Manager filter
       if (managerFilter !== 'ALL') {
         const mgr = c.managerName || '사무실';
         if (mgr !== managerFilter) return false;
       }
 
-      // 2. Search query (quick bar)
+      // 2. Search query (quick bar) - 연결 매물의 등기부상 소유주 이름/연락처도 함께 검색
       if (!searchQuery.trim()) return true;
       const q = searchQuery.toLowerCase();
+      const matchLinkedOwner = Array.isArray(c.properties) && c.properties.some((p: any) =>
+        (p.ownerName && p.ownerName.toLowerCase().includes(q)) ||
+        (p.ownerPhone && p.ownerPhone.includes(q))
+      );
       return (
         c.name.toLowerCase().includes(q) ||
         c.phone.includes(q) ||
         (c.memo && c.memo.toLowerCase().includes(q)) ||
-        (c.managerName && c.managerName.toLowerCase().includes(q))
+        (c.managerName && c.managerName.toLowerCase().includes(q)) ||
+        matchLinkedOwner
       );
     });
 
@@ -530,9 +544,43 @@ export const CustomerList: React.FC<CustomerListProps> = ({
                         </span>
                       </div>
                       {customer.properties && customer.properties.length > 0 ? (
-                        <p className="text-slate-800 font-semibold truncate">
-                          {customer.properties[0].address} ({customer.properties[0].transactionType})
-                        </p>
+                        <div className="space-y-1">
+                          <p className="text-slate-800 font-semibold truncate">
+                            {customer.properties[0].address} ({customer.properties[0].transactionType})
+                          </p>
+                          {/* 접수자와 등기부상 소유주가 다른 경우 한 카드에 함께 표시 */}
+                          {(() => {
+                            const owners = (customer.properties || [])
+                              .filter((p: any) => p.ownerSameAsCustomer === false && (p.ownerName || p.ownerPhone))
+                              .map((p: any) => ({
+                                name: p.ownerName || '등기부 소유자',
+                                phone: p.ownerPhone || '',
+                                carrier: p.ownerCarrier || '',
+                              }));
+                            if (owners.length === 0) return null;
+                            const firstOwner = owners[0];
+                            return (
+                              <div className="flex items-center gap-1.5 flex-wrap pt-1 mt-1 border-t border-slate-200/70 text-[11px]">
+                                <span className="px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 font-extrabold text-[10px]">
+                                  등기부
+                                </span>
+                                <span className="font-bold text-slate-800">
+                                  {canViewContact ? firstOwner.name : '*** (비공개)'}
+                                </span>
+                                {canViewContact && firstOwner.carrier && (
+                                  <span className="text-[10px] px-1 py-0.2 bg-white text-slate-600 font-semibold rounded border border-slate-200">
+                                    {firstOwner.carrier}
+                                  </span>
+                                )}
+                                {canViewContact && firstOwner.phone && (
+                                  <span className="font-mono font-bold text-indigo-700">
+                                    {firstOwner.phone}
+                                  </span>
+                                )}
+                              </div>
+                            );
+                          })()}
+                        </div>
                       ) : (
                         <p className="text-slate-400">매물 등록 대기중</p>
                       )}
