@@ -607,8 +607,14 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                     <button
                       type="button"
                       onClick={(e) => {
-                        if (contact.customerPhone) {
-                          handleCopyText(e, contact.customerPhone, `${property.id}-customer-phone`);
+                        const copyParts = [
+                          contact.customerName,
+                          contact.customerGender,
+                          contact.customerCarrier,
+                          contact.customerPhone,
+                        ].filter(Boolean);
+                        if (copyParts.length > 0) {
+                          handleCopyText(e, copyParts.join(' '), `${property.id}-customer-phone`);
                         }
                       }}
                       className={`px-1.5 py-0.2 rounded text-[10px] font-bold border transition-all cursor-pointer flex items-center gap-0.5 shrink-0 ${
@@ -616,7 +622,7 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                           ? 'bg-emerald-100 text-emerald-800 border-emerald-300 ring-1 ring-emerald-300 scale-105'
                           : 'bg-slate-100 hover:bg-blue-50 text-slate-600 hover:text-blue-700 border-slate-200'
                       }`}
-                      title="고객 전화번호 복사"
+                      title="의뢰 고객 이름·통신사·연락처 복사"
                     >
                       {copiedTextKey === `${property.id}-customer-phone` ? (
                         <>
@@ -679,8 +685,14 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                   <button
                     type="button"
                     onClick={(e) => {
-                      if (contact.ownerPhone) {
-                        handleCopyText(e, contact.ownerPhone, `${property.id}-owner-phone`);
+                      const copyParts = [
+                        contact.ownerName,
+                        contact.ownerGender,
+                        contact.ownerCarrier,
+                        contact.ownerPhone,
+                      ].filter(Boolean);
+                      if (copyParts.length > 0) {
+                        handleCopyText(e, copyParts.join(' '), `${property.id}-owner-phone`);
                       }
                     }}
                     className={`px-1.5 py-0.2 rounded text-[10px] font-bold border transition-all cursor-pointer flex items-center gap-0.5 shrink-0 ${
@@ -688,7 +700,7 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                         ? 'bg-emerald-100 text-emerald-800 border-emerald-300 ring-1 ring-emerald-300 scale-105'
                         : 'bg-slate-100 hover:bg-blue-50 text-slate-600 hover:text-blue-700 border-slate-200'
                     }`}
-                    title="등기부 전화번호 복사"
+                    title="등기부상 소유주 이름·통신사·연락처 복사"
                   >
                     {copiedTextKey === `${property.id}-owner-phone` ? (
                       <>
