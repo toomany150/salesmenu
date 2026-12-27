@@ -588,9 +588,24 @@ export const PropertyList: React.FC<PropertyListProps> = ({
     // 3) 도시가스 (상가 전용)
     const gasText = detail?.gasType ? String(detail.gasType).trim() : '확인필요';
 
-    // 4) 관리비
-    const feeText = getMaintenanceFeeDisplay(property) || '별도협의';
-    const cleanFeeText = feeText.replace(/^관리비:\s*/, '').replace(/^관리비\s+/, '');
+    // 4) 관리비 (관리비 없음 + 부가세 별도/포함 반영)
+    const isNoFee = !!(
+      detail?.isNoMaintenanceFee ||
+      property.isNoMaintenanceFee ||
+      (detail && detail.maintenanceFee === 0)
+    );
+    const feeVal = detail?.maintenanceFee ?? property.maintenanceFee;
+    const isFeeVat = !!(detail?.maintenanceFeeVat ?? property.maintenanceFeeVat);
+    const feeDetails = detail?.managementFeeDetails || property.maintenanceFeeDetails;
+
+    let cleanFeeText = '별도협의';
+    if (isNoFee) {
+      cleanFeeText = '관리비 없음';
+    } else if (feeVal !== undefined && feeVal !== null && Number(feeVal) > 0) {
+      cleanFeeText = `${Number(feeVal).toLocaleString()}만${isFeeVat ? ' (부가세 별도)' : ' (부가세 포함)'}`;
+    } else if (feeDetails && String(feeDetails).trim()) {
+      cleanFeeText = String(feeDetails).trim();
+    }
 
     // 5) 권리금 (상가 전용)
     const isNoPrem = !!(detail?.isNoPremium || property.isNoPremium || (detail && detail.premium === 0));
@@ -1189,6 +1204,7 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                                   {getPriceDisplay(property)}
                                 </span>
                                 {(() => {
+                                  if (property.propertyType === 'STORE' || property.propertyType === 'OFFICE') return null;
                                   const feeText = getMaintenanceFeeDisplay(property);
                                   if (!feeText) return null;
                                   return (
