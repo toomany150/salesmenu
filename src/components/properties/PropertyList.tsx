@@ -562,6 +562,77 @@ export const PropertyList: React.FC<PropertyListProps> = ({
     };
   };
 
+  // 상가점포 / 사무실 핵심 스펙 표 (화장실 / 주차장 / 도시가스 / 관리비 / 권리금)
+  const renderStoreOfficeSpecTable = (property: PropertyItem) => {
+    if (property.propertyType !== 'STORE' && property.propertyType !== 'OFFICE') return null;
+
+    const isStore = property.propertyType === 'STORE';
+    const detail: any = isStore ? property.storeDetail : property.officeDetail;
+
+    // 1) 화장실
+    const bathCount = detail?.bathroomCount;
+    const toiletGender = detail?.toiletGenderType;
+    const toiletText = bathCount !== undefined && bathCount !== null
+      ? `${bathCount}개${toiletGender ? ` (${toiletGender})` : ''}`
+      : (toiletGender || '확인필요');
+
+    // 2) 주차장
+    const isParkImp = !!detail?.isParkingImpossible;
+    const parkCount = detail?.parkingCount;
+    const parkingText = isParkImp
+      ? '주차불가'
+      : (parkCount !== undefined && parkCount !== null && Number(parkCount) > 0
+          ? `${parkCount}대`
+          : '확인필요');
+
+    // 3) 도시가스 (상가 전용)
+    const gasText = detail?.gasType ? String(detail.gasType).trim() : '확인필요';
+
+    // 4) 관리비
+    const feeText = getMaintenanceFeeDisplay(property) || '별도협의';
+    const cleanFeeText = feeText.replace(/^관리비:\s*/, '').replace(/^관리비\s+/, '');
+
+    // 5) 권리금 (상가 전용)
+    const isNoPrem = !!(detail?.isNoPremium || property.isNoPremium || (detail && detail.premium === 0));
+    const premVal = isNoPrem ? 0 : (detail?.premium ?? property.premium);
+    const premText = isNoPrem
+      ? '무권리'
+      : (premVal !== undefined && premVal !== null
+          ? (Number(premVal) >= 10000
+              ? `${(Number(premVal) / 10000).toFixed(Number(premVal) % 10000 === 0 ? 0 : 1)}억`
+              : `${Number(premVal).toLocaleString()}만`)
+          : '협의');
+
+    const cells = isStore
+      ? [
+          { label: '화장실', value: toiletText },
+          { label: '주차장', value: parkingText },
+          { label: '도시가스', value: gasText },
+          { label: '관리비', value: cleanFeeText },
+          { label: '권리금', value: premText, highlight: !isNoPrem && premVal !== undefined && premVal !== null },
+        ]
+      : [
+          { label: '화장실', value: toiletText },
+          { label: '주차장', value: parkingText },
+          { label: '관리비', value: cleanFeeText },
+        ];
+
+    return (
+      <div className={`mt-2 grid ${isStore ? 'grid-cols-2 sm:grid-cols-5' : 'grid-cols-3'} bg-slate-50/90 border border-slate-200/90 rounded-lg overflow-hidden divide-y sm:divide-y-0 sm:divide-x divide-slate-200/80 text-center`}>
+        {cells.map((cell) => (
+          <div key={cell.label} className="px-2 py-1.5 flex flex-col items-center justify-center min-w-0">
+            <span className="text-[10px] font-bold text-slate-500 leading-tight">{cell.label}</span>
+            <span className={`text-[11px] font-extrabold truncate max-w-full mt-0.5 ${
+              cell.highlight ? 'text-amber-700' : 'text-slate-900'
+            }`} title={cell.value}>
+              {cell.value}
+            </span>
+          </div>
+        ))}
+      </div>
+    );
+  };
+
   // 고객 및 소유주 연락처 (원클릭 전화걸기 지원) 컴포넌트 렌더러
   const renderContactBlock = (property: PropertyItem, align: 'right' | 'left' = 'right') => {
     const contact = getContactInfo(property);
@@ -1215,6 +1286,9 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                                 </button>
                               </div>
                             )}
+
+                            {/* 상가(화장실/주차장/도시가스/관리비/권리금) · 사무실(화장실/주차장/관리비) 깔끔한 요약 표 */}
+                            {renderStoreOfficeSpecTable(property)}
                           </div>
                           {property.propertyType === 'STORE' && (
                             <div className="flex items-center gap-1.5 mt-1">
