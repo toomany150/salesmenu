@@ -95,6 +95,7 @@ export const PublicDataFetcher: React.FC<PublicDataFetcherProps> = ({
   // 집합건물 전유부(동/호수) 선택 상태
   const [selectedDong, setSelectedDong] = useState<string>('');
   const [selectedUnitKey, setSelectedUnitKey] = useState<string | null>(null);
+  const [selectedUnitKeys, setSelectedUnitKeys] = useState<string[]>([]);
   const [loadingDongUnits, setLoadingDongUnits] = useState(false);
   const [dongSearchQuery, setDongSearchQuery] = useState('');
   const [hoSearchQuery, setHoSearchQuery] = useState('');
@@ -300,6 +301,7 @@ export const PublicDataFetcher: React.FC<PublicDataFetcherProps> = ({
   React.useEffect(() => {
     if (!detailAddress) {
       setSelectedUnitKey(null);
+      setSelectedUnitKeys([]);
       return;
     }
     if (fetchedData?.unitList && fetchedData.unitList.length > 0) {
@@ -309,7 +311,9 @@ export const PublicDataFetcher: React.FC<PublicDataFetcherProps> = ({
         return cleanDetail.includes(fullKey) || fullKey.includes(cleanDetail) || (cleanDetail.includes(u.ho) && (!u.dong || cleanDetail.includes(u.dong)));
       });
       if (found) {
-        setSelectedUnitKey(`${found.dong || ''}_${found.ho}`);
+        const k = `${found.dong || ''}_${found.ho}`;
+        setSelectedUnitKey(k);
+        setSelectedUnitKeys((prev) => (prev.length > 1 ? prev : [k]));
         if (found.dong && selectedDong !== 'ALL' && selectedDong !== found.dong) {
           setSelectedDong(found.dong);
         }
@@ -606,6 +610,7 @@ export const PublicDataFetcher: React.FC<PublicDataFetcherProps> = ({
   const handleDongSelect = async (dongName: string) => {
     setSelectedDong(dongName);
     setSelectedUnitKey(null);
+    setSelectedUnitKeys([]);
     setHoSearchQuery('');
 
     // 동 선택 시 4번째 이미지 폼에 선택된 동 정보가 즉시 연동되도록 상위 통보
@@ -671,6 +676,7 @@ export const PublicDataFetcher: React.FC<PublicDataFetcherProps> = ({
     setSelectedFloorKey(null);
     setSelectedFloorKeys([]);
     setSelectedUnitKey(null);
+    setSelectedUnitKeys([]);
     setSelectedDong('');
     setDongSearchQuery('');
     setHoSearchQuery('');
@@ -785,11 +791,51 @@ export const PublicDataFetcher: React.FC<PublicDataFetcherProps> = ({
     }
   };
 
+  const buildMergedUnit = (units: PublicBuildingUnitInfo[]): PublicBuildingUnitInfo => {
+    if (units.length === 1) return units[0];
+    const totalExcl = Math.round(units.reduce((sum, u) => sum + (Number(u.exclusiveArea) || 0), 0) * 100) / 100;
+    const totalSupp = Math.round(units.reduce((sum, u) => sum + (Number(u.supplyArea) || Number(u.exclusiveArea) || 0), 0) * 100) / 100;
+    const dongs = Array.from(new Set(units.map((u) => (u.dong || '').trim()).filter(Boolean)));
+    const floors = Array.from(new Set(units.map((u) => (u.floor || '').trim()).filter(Boolean)));
+    const uses = Array.from(new Set(units.map((u) => (u.mainUse || '').trim()).filter(Boolean)));
+    const hos = units.map((u) => u.ho).filter(Boolean).join(', ');
+    return {
+      dong: dongs.join(', ') || units[0].dong,
+      ho: hos,
+      floor: floors.join(', ') || units[0].floor,
+      exclusiveArea: totalExcl,
+      exclusiveAreaPyeong: +(totalExcl * 0.3025).toFixed(2),
+      supplyArea: totalSupp,
+      supplyAreaPyeong: +(totalSupp * 0.3025).toFixed(2),
+      mainUse: uses.join(', ') || units[0].mainUse,
+      ownerName: units[0].ownerName,
+      ownerRegNo: units[0].ownerRegNo,
+      ownershipChangeDate: units[0].ownershipChangeDate,
+      ownershipChangeReason: units[0].ownershipChangeReason,
+    };
+  };
+
   const handleUnitClick = (unit: PublicBuildingUnitInfo) => {
     const key = `${unit.dong || ''}_${unit.ho}`;
-    setSelectedUnitKey(key);
-    if (onSelectUnit) {
-      onSelectUnit(unit);
+    const nextKeys = selectedUnitKeys.includes(key)
+      ? selectedUnitKeys.filter((k) => k !== key)
+      : [...selectedUnitKeys, key];
+
+    setSelectedUnitKeys(nextKeys);
+    setSelectedUnitKey(nextKeys[nextKeys.length - 1] || null);
+
+    if (onSelectUnit && nextKeys.length > 0) {
+      const unitMap = new Map<string, PublicBuildingUnitInfo>();
+      (fetchedData?.unitList || []).forEach((u) => {
+        unitMap.set(`${u.dong || ''}_${u.ho}`, u);
+      });
+      unitMap.set(key, unit);
+      const selectedUnits = nextKeys
+        .map((k) => unitMap.get(k))
+        .filter((u): u is PublicBuildingUnitInfo => Boolean(u));
+      if (selectedUnits.length > 0) {
+        onSelectUnit(buildMergedUnit(selectedUnits));
+      }
     }
   };
 
@@ -1523,7 +1569,7 @@ export const PublicDataFetcher: React.FC<PublicDataFetcherProps> = ({
                       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2 max-h-80 overflow-y-auto p-1 custom-scrollbar">
                         {filteredUnits.map((unit, idx) => {
                           const unitKey = `${unit.dong || ''}_${unit.ho}`;
-                          const isSelected = selectedUnitKey === unitKey;
+                          const isSelected = selectedUnitKeys.includes(unitKey);
                           return (
                             <button
                               key={idx}
@@ -1605,16 +1651,21 @@ export const PublicDataFetcher: React.FC<PublicDataFetcherProps> = ({
                 );
               })()}
 
-              {/* 선택된 호수 상세 안내 바 */}
-              {selectedUnitKey && (() => {
-                const currentSelected = fetchedData.unitList?.find((u) => `${u.dong || ''}_${u.ho}` === selectedUnitKey);
-                if (!currentSelected) return null;
+              {/* 선택된 호수 상세 안내 바 (단일 및 복수 호실 합산 표시) */}
+              {selectedUnitKeys.length > 0 && (() => {
+                const selectedUnits = (fetchedData.unitList || []).filter((u) =>
+                  selectedUnitKeys.includes(`${u.dong || ''}_${u.ho}`)
+                );
+                if (selectedUnits.length === 0) return null;
+                const currentSelected = buildMergedUnit(selectedUnits);
                 return (
                   <div className="p-3 bg-white rounded-xl border border-blue-300 shadow-2xs flex flex-wrap items-center justify-between gap-2 animate-in fade-in">
                     <div className="flex items-center gap-2 flex-wrap text-xs">
                       <span className="px-2.5 py-1 rounded-md bg-blue-600 text-white font-extrabold flex items-center gap-1 shadow-2xs">
                         <Check className="w-3 h-3 stroke-[3]" />
-                        선택 완료: {currentSelected.dong ? `${currentSelected.dong} ` : ''}{currentSelected.ho}
+                        {selectedUnits.length > 1
+                          ? `선택 완료 (${selectedUnits.length}개 호실 합산): ${currentSelected.dong ? `${currentSelected.dong} ` : ''}${currentSelected.ho}`
+                          : `선택 완료: ${currentSelected.dong ? `${currentSelected.dong} ` : ''}${currentSelected.ho}`}
                       </span>
                       <span className="text-slate-700 font-semibold">
                         층수: <strong className="text-slate-900">{currentSelected.floor}</strong>
@@ -1644,10 +1695,11 @@ export const PublicDataFetcher: React.FC<PublicDataFetcherProps> = ({
                       type="button"
                       onClick={() => {
                         setSelectedUnitKey(null);
+                        setSelectedUnitKeys([]);
                       }}
                       className="text-[11px] text-slate-500 hover:text-rose-600 underline font-medium cursor-pointer"
                     >
-                      호수 선택 해제
+                      전체 선택 해제
                     </button>
                   </div>
                 );
