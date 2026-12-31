@@ -562,12 +562,85 @@ export const PropertyList: React.FC<PropertyListProps> = ({
     };
   };
 
-  // 상가점포 / 사무실 핵심 스펙 표 (화장실 / 주차장 / 도시가스 / 관리비 / 권리금)
+  // 토지 제외 전 매물 공통 스펙 표 + 상가/사무실 전용 스펙 표 (깔끔한 1~2단 표 정리)
   const renderStoreOfficeSpecTable = (property: PropertyItem) => {
-    if (property.propertyType !== 'STORE' && property.propertyType !== 'OFFICE') return null;
+    if (property.propertyType === 'LAND') return null;
 
     const isStore = property.propertyType === 'STORE';
-    const detail: any = isStore ? property.storeDetail : property.officeDetail;
+    const isOffice = property.propertyType === 'OFFICE';
+    const detail: any = isStore
+      ? property.storeDetail
+      : isOffice
+      ? property.officeDetail
+      : property.propertyType === 'HOUSE'
+      ? property.houseDetail
+      : property.propertyType === 'APARTMENT'
+      ? property.apartmentDetail
+      : property.factoryWarehouseDetail;
+
+    // [공통 5항목: 입주가능일 / 건축물용도 / 사용승인일 / 방향 / 연료(도시가스·LPG 등)]
+    let moveInText = '협의';
+    if (property.isImmediateAvailable) {
+      moveInText = '즉시입주';
+    } else if (property.isNegotiableDate) {
+      moveInText = '협의';
+    } else if (property.availableDate) {
+      const d = new Date(property.availableDate);
+      moveInText = !isNaN(d.getTime()) ? d.toISOString().substring(0, 10) : String(property.availableDate).substring(0, 10);
+    }
+
+    const useText =
+      (property.buildingRegisterUse || '').trim() ||
+      (detail?.buildingUse || '').trim() ||
+      (property.propertyType === 'APARTMENT' ? '공동주택(아파트)' : '확인필요');
+
+    const rawApproval = property.approvalDate || detail?.approvalDate;
+    let approvalText = '확인필요';
+    if (rawApproval) {
+      const d = new Date(rawApproval);
+      approvalText = !isNaN(d.getTime()) ? d.toISOString().substring(0, 10) : String(rawApproval).substring(0, 10);
+    }
+
+    const directionText = property.direction
+      ? `${property.direction}${property.directionCriteria ? `(${property.directionCriteria.replace(' 기준', '')})` : ''}`
+      : '확인필요';
+
+    const fuelText =
+      (property.storeDetail?.gasType || '').trim() ||
+      (property.houseDetail?.heatingType || '').trim() ||
+      (property.apartmentDetail?.heatingType || '').trim() ||
+      (detail?.gasType || detail?.heatingType || '').trim() ||
+      '확인필요';
+
+    const commonCells = isStore
+      ? [
+          { label: '입주가능일', value: moveInText },
+          { label: '건축물용도', value: useText },
+          { label: '사용승인일', value: approvalText },
+          { label: '방향', value: directionText },
+        ]
+      : [
+          { label: '입주가능일', value: moveInText },
+          { label: '건축물용도', value: useText },
+          { label: '사용승인일', value: approvalText },
+          { label: '방향', value: directionText },
+          { label: '연료/가스', value: fuelText },
+        ];
+
+    if (!isStore && !isOffice) {
+      return (
+        <div className="mt-2 grid grid-cols-2 sm:grid-cols-5 bg-slate-50/90 border border-slate-200/90 rounded-lg overflow-hidden divide-y sm:divide-y-0 sm:divide-x divide-slate-200/80 text-center">
+          {commonCells.map((cell) => (
+            <div key={cell.label} className="px-2 py-1.5 flex flex-col items-center justify-center min-w-0">
+              <span className="text-[10px] font-bold text-slate-500 leading-tight">{cell.label}</span>
+              <span className="text-[11px] font-extrabold truncate max-w-full mt-0.5 text-slate-900" title={cell.value}>
+                {cell.value}
+              </span>
+            </div>
+          ))}
+        </div>
+      );
+    }
 
     // 1) 화장실
     const bathCount = detail?.bathroomCount;
@@ -622,7 +695,7 @@ export const PropertyList: React.FC<PropertyListProps> = ({
       ? [
           { label: '화장실', value: toiletText },
           { label: '주차장', value: parkingText },
-          { label: '도시가스', value: gasText },
+          { label: '도시가스/연료', value: gasText },
           { label: '관리비', value: cleanFeeText },
           { label: '권리금', value: premText, highlight: !isNoPrem && premVal !== undefined && premVal !== null },
         ]
@@ -633,17 +706,29 @@ export const PropertyList: React.FC<PropertyListProps> = ({
         ];
 
     return (
-      <div className={`mt-2 grid ${isStore ? 'grid-cols-2 sm:grid-cols-5' : 'grid-cols-3'} bg-slate-50/90 border border-slate-200/90 rounded-lg overflow-hidden divide-y sm:divide-y-0 sm:divide-x divide-slate-200/80 text-center`}>
-        {cells.map((cell) => (
-          <div key={cell.label} className="px-2 py-1.5 flex flex-col items-center justify-center min-w-0">
-            <span className="text-[10px] font-bold text-slate-500 leading-tight">{cell.label}</span>
-            <span className={`text-[11px] font-extrabold truncate max-w-full mt-0.5 ${
-              cell.highlight ? 'text-amber-700' : 'text-slate-900'
-            }`} title={cell.value}>
-              {cell.value}
-            </span>
-          </div>
-        ))}
+      <div className="mt-2 border border-slate-200/90 rounded-lg overflow-hidden divide-y divide-slate-200/80 bg-slate-50/90">
+        <div className={`grid ${isStore ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-2 sm:grid-cols-5'} divide-y sm:divide-y-0 sm:divide-x divide-slate-200/80 text-center bg-white/80`}>
+          {commonCells.map((cell) => (
+            <div key={cell.label} className="px-2 py-1.5 flex flex-col items-center justify-center min-w-0">
+              <span className="text-[10px] font-bold text-slate-500 leading-tight">{cell.label}</span>
+              <span className="text-[11px] font-extrabold truncate max-w-full mt-0.5 text-slate-900" title={cell.value}>
+                {cell.value}
+              </span>
+            </div>
+          ))}
+        </div>
+        <div className={`grid ${isStore ? 'grid-cols-2 sm:grid-cols-5' : 'grid-cols-3'} divide-y sm:divide-y-0 sm:divide-x divide-slate-200/80 text-center`}>
+          {cells.map((cell) => (
+            <div key={cell.label} className="px-2 py-1.5 flex flex-col items-center justify-center min-w-0">
+              <span className="text-[10px] font-bold text-slate-500 leading-tight">{cell.label}</span>
+              <span className={`text-[11px] font-extrabold truncate max-w-full mt-0.5 ${
+                cell.highlight ? 'text-amber-700' : 'text-slate-900'
+              }`} title={cell.value}>
+                {cell.value}
+              </span>
+            </div>
+          ))}
+        </div>
       </div>
     );
   };

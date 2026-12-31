@@ -2818,6 +2818,37 @@ export const PropertyRegistrationForm: React.FC<PropertyRegistrationFormProps> =
                         onChange={(e) => setReceiptDate(e.target.value)}
                         className="w-full text-sm px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 font-medium text-slate-800"
                       />
+
+                      {/* 토지 제외: 대장 연동 시 자동 기입되는 건축물용도 / 사용승인일 */}
+                      {propertyType !== 'LAND' && (
+                        <div className="mt-3 space-y-2.5">
+                          <div>
+                            <label className="block text-xs font-bold text-slate-700 mb-1">
+                              건축물용도
+                              <span className="ml-1 text-[10px] font-medium text-blue-600">(대장 자동연동)</span>
+                            </label>
+                            <input
+                              type="text"
+                              value={buildingRegisterUse || ''}
+                              onChange={(e) => setBuildingRegisterUse(e.target.value)}
+                              placeholder="예: 제1종근린생활시설, 단독주택"
+                              className="w-full text-xs px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 font-bold text-slate-800"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-bold text-slate-700 mb-1">
+                              사용승인일
+                              <span className="ml-1 text-[10px] font-medium text-blue-600">(대장 자동연동)</span>
+                            </label>
+                            <input
+                              type="date"
+                              value={approvalDate ? String(approvalDate).substring(0, 10) : ''}
+                              onChange={(e) => setApprovalDate(e.target.value)}
+                              className="w-full text-xs px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 font-bold text-slate-800"
+                            />
+                          </div>
+                        </div>
+                      )}
                     </div>
                     <div>
                       <div className="flex items-center justify-between mb-1.5">
