@@ -88,6 +88,10 @@ export const PropertyList: React.FC<PropertyListProps> = ({
   const [copyIncludePhotos, setCopyIncludePhotos] = useState(false);
   const [isCopySubmitting, setIsCopySubmitting] = useState(false);
 
+  // 선택 매물 일괄 삭제 확인 모달 상태 (개업공인중개사 전용)
+  const [batchDeleteTargets, setBatchDeleteTargets] = useState<PropertyItem[] | null>(null);
+  const [isBatchDeleting, setIsBatchDeleting] = useState(false);
+
   const handleAdProgressSaved = (updatedProperty: PropertyItem) => {
     setFiltered((prev) =>
       prev.map((p) => (p.id === updatedProperty.id ? updatedProperty : p))
@@ -358,6 +362,83 @@ export const PropertyList: React.FC<PropertyListProps> = ({
       alert(err.message || '매물 삭제 중 오류가 발생했습니다.');
     } finally {
       setDeletingPropertyId(null);
+    }
+  };
+
+  // 체크 선택한 여러 매물 일괄 삭제 확인 모달 열기 (개업공인중개사 전용, 선택 외 기존 데이터 100% 보존)
+  const handleOpenBatchDeleteModal = () => {
+    if (!isOwnerAdmin) return;
+    if (selectedPropertyIds.size === 0) {
+      alert('삭제할 매물의 좌측 사진 상단 체크박스를 1개 이상 선택해주세요.');
+      return;
+    }
+    const sourceMap = new Map<string, PropertyItem>();
+    [...properties, ...filtered].forEach((p) => {
+      if (selectedPropertyIds.has(p.id) && !sourceMap.has(p.id)) {
+        sourceMap.set(p.id, p);
+      }
+    });
+    const targets = Array.from(sourceMap.values());
+    if (targets.length === 0) {
+      alert('선택된 매물 정보를 찾을 수 없습니다.');
+      return;
+    }
+    setBatchDeleteTargets(targets);
+  };
+
+  const handleExecuteBatchDelete = async () => {
+    if (!isOwnerAdmin || !batchDeleteTargets || batchDeleteTargets.length === 0) return;
+
+    setIsBatchDeleting(true);
+    const safeUserName = currentUser?.name ? encodeURIComponent(currentUser.name) : encodeURIComponent('관리자');
+    const deletedIds: string[] = [];
+    const failedNumbers: string[] = [];
+
+    try {
+      for (const prop of batchDeleteTargets) {
+        try {
+          const res = await fetch(`/api/properties?id=${encodeURIComponent(prop.id)}&userName=${safeUserName}`, {
+            method: 'DELETE',
+            headers: {
+              'x-user-role': currentUser?.role || 'ADMIN',
+              'x-user-id': currentUser?.id || '',
+              'x-user-name': safeUserName,
+            },
+          });
+          if (!res.ok) {
+            failedNumbers.push(prop.propertyNumber || prop.id);
+            continue;
+          }
+          deletedIds.push(prop.id);
+        } catch {
+          failedNumbers.push(prop.propertyNumber || prop.id);
+        }
+      }
+
+      if (deletedIds.length > 0) {
+        const deletedSet = new Set(deletedIds);
+        setFiltered((prev) => prev.filter((p) => !deletedSet.has(p.id)));
+        setSelectedPropertyIds((prev) => {
+          const next = new Set(prev);
+          deletedIds.forEach((id) => next.delete(id));
+          return next;
+        });
+        if (onPropertyDeleted) {
+          deletedIds.forEach((id) => onPropertyDeleted(id));
+        }
+      }
+
+      setBatchDeleteTargets(null);
+
+      if (failedNumbers.length === 0) {
+        alert(`선택한 매물 ${deletedIds.length}건이 일괄 삭제되었습니다.\n(선택하지 않은 기존 매물 및 고객 데이터는 100% 보존되었습니다.)`);
+      } else {
+        alert(
+          `${deletedIds.length}건 삭제 완료 / ${failedNumbers.length}건 실패 (${failedNumbers.join(', ')})`
+        );
+      }
+    } finally {
+      setIsBatchDeleting(false);
     }
   };
 
@@ -1398,6 +1479,28 @@ export const PropertyList: React.FC<PropertyListProps> = ({
               </span>
             )}
           </button>
+
+          {/* 체크 선택한 여러 매물 일괄 삭제 버튼 (개업공인중개사 전용) */}
+          {isOwnerAdmin && (
+            <button
+              type="button"
+              onClick={handleOpenBatchDeleteModal}
+              title="체크 선택한 매물만 일괄 삭제합니다 (개업공인중개사 전용, 미선택 매물·고객 데이터는 100% 보존)"
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-black border rounded-lg shadow-2xs transition-all active:scale-95 cursor-pointer shrink-0 whitespace-nowrap ${
+                selectedPropertyIds.size > 0
+                  ? 'text-white bg-rose-600 hover:bg-rose-700 border-rose-700 ring-2 ring-rose-300'
+                  : 'text-rose-700 bg-rose-50 hover:bg-rose-600 hover:text-white border-rose-300'
+              }`}
+            >
+              <Trash2 className="w-3.5 h-3.5 shrink-0" />
+              <span>일괄삭제</span>
+              {selectedPropertyIds.size > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full bg-white text-rose-700 text-[10px] font-black">
+                  {selectedPropertyIds.size}
+                </span>
+              )}
+            </button>
+          )}
 
           <button
             type="button"
@@ -2864,6 +2967,98 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                   <Copy className="w-4 h-4" />
                 )}
                 <span>매물 복사 등록하기</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 7. 선택 매물 일괄 삭제 확인 모달 (개업공인중개사 전용) */}
+      {batchDeleteTargets && batchDeleteTargets.length > 0 && (
+        <div
+          className="fixed inset-0 z-[105] flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4"
+          onClick={() => !isBatchDeleting && setBatchDeleteTargets(null)}
+        >
+          <div
+            className="bg-white rounded-2xl shadow-2xl border border-rose-200 max-w-md w-full p-5 sm:p-6 space-y-4 animate-in zoom-in-95 duration-150"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-2 pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
+                  <Trash2 className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-slate-900">
+                    선택 매물 일괄 삭제 ({batchDeleteTargets.length}건)
+                  </h3>
+                  <p className="text-[11px] font-semibold text-rose-600 mt-0.5">
+                    아래 체크된 매물만 영구 삭제되며 복구할 수 없습니다.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={isBatchDeleting}
+                onClick={() => setBatchDeleteTargets(null)}
+                className="p-1 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="max-h-56 overflow-y-auto space-y-1.5 pr-1">
+              {batchDeleteTargets.map((prop) => (
+                <div
+                  key={prop.id}
+                  className="bg-rose-50/60 border border-rose-200 rounded-xl px-3 py-2 text-xs flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="font-mono font-extrabold text-indigo-700">
+                        #{prop.propertyNumber}
+                      </span>
+                      <span className="font-bold text-slate-900 truncate">
+                        {(prop.propertyName || '').trim() || getPropertyDisplayName(prop)}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-600 truncate mt-0.5">
+                      {prop.roadAddress || prop.address}
+                      {prop.detailAddress ? ` ${prop.detailAddress}` : ''}
+                    </div>
+                  </div>
+                  <span className="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-bold text-slate-700 shrink-0">
+                    {prop.transactionType}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-[11px] font-bold text-emerald-900">
+              ✅ 선택하지 않은 다른 매물 및 등록된 고객 데이터는 100% 안전하게 그대로 보존됩니다.
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                disabled={isBatchDeleting}
+                onClick={() => setBatchDeleteTargets(null)}
+                className="px-3.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                disabled={isBatchDeleting}
+                onClick={handleExecuteBatchDelete}
+                className="px-4 py-2 text-xs font-black text-white bg-rose-600 hover:bg-rose-700 disabled:bg-rose-300 rounded-xl shadow-md transition-all active:scale-95 cursor-pointer flex items-center gap-1.5"
+              >
+                {isBatchDeleting ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Trash2 className="w-4 h-4" />
+                )}
+                <span>선택한 {batchDeleteTargets.length}건 영구 삭제</span>
               </button>
             </div>
           </div>
