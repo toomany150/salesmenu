@@ -1369,6 +1369,11 @@ const DashboardContent: React.FC = () => {
                 onOpenNewProperty={handleOpenNewProperty}
                 onEditProperty={handleOpenEditProperty}
                 onPropertyUpdated={handlePropertyUpdated}
+                onPropertyDeleted={(deletedId) => {
+                  setProperties((prev) => prev.filter((p) => p.id !== deletedId && p.propertyNumber !== deletedId));
+                  setSelectedProperty((prev) => (prev && (prev.id === deletedId || prev.propertyNumber === deletedId) ? null : prev));
+                  removeCustomProperty(deletedId);
+                }}
               />
             </div>
           )}

@@ -25,7 +25,8 @@ import {
   UserCheck,
   Loader2,
   X,
-  Megaphone
+  Megaphone,
+  Trash2
 } from 'lucide-react';
 import { 
   PropertyItem, 
@@ -53,6 +54,7 @@ interface PropertyListProps {
   onOpenNewProperty: () => void;
   onEditProperty?: (property: PropertyItem) => void;
   onPropertyUpdated?: (property: PropertyItem) => void;
+  onPropertyDeleted?: (propertyId: string) => void;
 }
 
 export const PropertyList: React.FC<PropertyListProps> = ({
@@ -62,6 +64,7 @@ export const PropertyList: React.FC<PropertyListProps> = ({
   onOpenNewProperty,
   onEditProperty,
   onPropertyUpdated,
+  onPropertyDeleted,
 }) => {
   const { currentUser, availableAgents, addCustomAgent } = useAuth();
   const [filtered, setFiltered] = useState<PropertyItem[]>(properties);
@@ -74,6 +77,16 @@ export const PropertyList: React.FC<PropertyListProps> = ({
   const [copiedTextKey, setCopiedTextKey] = useState<string | null>(null);
   const [downloadPhotoTarget, setDownloadPhotoTarget] = useState<PropertyItem | null>(null);
   const [adProgressProperty, setAdProgressProperty] = useState<PropertyItem | null>(null);
+  const [deletingPropertyId, setDeletingPropertyId] = useState<string | null>(null);
+
+  // 선택 매물 복사(동일 주소 호실/층별 복제) 모달 상태
+  const [copySourceProperty, setCopySourceProperty] = useState<PropertyItem | null>(null);
+  const [copyPropertyNumber, setCopyPropertyNumber] = useState('');
+  const [copyPropertyName, setCopyPropertyName] = useState('');
+  const [copyOpenEditAfter, setCopyOpenEditAfter] = useState(true);
+  const [copyIncludeCustomer, setCopyIncludeCustomer] = useState(true);
+  const [copyIncludePhotos, setCopyIncludePhotos] = useState(false);
+  const [isCopySubmitting, setIsCopySubmitting] = useState(false);
 
   const handleAdProgressSaved = (updatedProperty: PropertyItem) => {
     setFiltered((prev) =>
@@ -299,6 +312,230 @@ export const PropertyList: React.FC<PropertyListProps> = ({
     currentUser?.role === 'ADMIN' ||
     !!currentUser?.name?.includes('개업공인중개사') ||
     !!currentUser?.name?.includes('대표');
+
+  // 개업공인중개사(ADMIN) 매물 목록 화면 원클릭 삭제 핸들러
+  const handleQuickDeleteProperty = async (e: React.MouseEvent, property: PropertyItem) => {
+    e.stopPropagation();
+    if (!isOwnerAdmin) return;
+
+    const title = (property.propertyName || '').trim() || getPropertyDisplayName(property) || property.address;
+    if (
+      !window.confirm(
+        `[#${property.propertyNumber}] ${title}\n\n정말로 이 매물을 영구 삭제하시겠습니까?\n(삭제 후 복구가 불가능합니다. 다른 매물 및 고객 데이터는 그대로 보존됩니다.)`
+      )
+    ) {
+      return;
+    }
+
+    setDeletingPropertyId(property.id);
+    try {
+      const safeUserName = currentUser?.name ? encodeURIComponent(currentUser.name) : encodeURIComponent('관리자');
+      const res = await fetch(`/api/properties?id=${encodeURIComponent(property.id)}&userName=${safeUserName}`, {
+        method: 'DELETE',
+        headers: {
+          'x-user-role': currentUser?.role || 'ADMIN',
+          'x-user-id': currentUser?.id || '',
+          'x-user-name': safeUserName,
+        },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || '매물 삭제에 실패했습니다.');
+      }
+
+      setFiltered((prev) => prev.filter((p) => p.id !== property.id && p.propertyNumber !== property.propertyNumber));
+      setSelectedPropertyIds((prev) => {
+        if (!prev.has(property.id)) return prev;
+        const next = new Set(prev);
+        next.delete(property.id);
+        return next;
+      });
+      if (onPropertyDeleted) {
+        onPropertyDeleted(property.id);
+      }
+      alert('매물이 정상적으로 삭제되었습니다.');
+    } catch (err: any) {
+      alert(err.message || '매물 삭제 중 오류가 발생했습니다.');
+    } finally {
+      setDeletingPropertyId(null);
+    }
+  };
+
+  // 동일 주소 기반 매물복사: 중복되지 않는 추천 매물번호 생성
+  const suggestNextPropertyNumber = (baseNumber: string): string => {
+    const existingNumbers = new Set(properties.map((p) => (p.propertyNumber || '').trim()));
+    const cleanBase = (baseNumber || '').trim() || 'P';
+    for (let i = 1; i <= 99; i++) {
+      const candidate = `${cleanBase}-${i}`;
+      if (!existingNumbers.has(candidate)) return candidate;
+    }
+    return `${cleanBase}-${Date.now().toString().slice(-4)}`;
+  };
+
+  const handleOpenCopyPropertyModal = () => {
+    if (selectedPropertyIds.size === 0) {
+      alert('복사할 매물의 좌측 사진 상단 체크박스를 1개 선택해주세요.');
+      return;
+    }
+    if (selectedPropertyIds.size > 1) {
+      alert('매물복사는 1개의 매물만 체크한 상태에서 진행해주세요.');
+      return;
+    }
+    const targetId = Array.from(selectedPropertyIds)[0];
+    const source = properties.find((p) => p.id === targetId) || filtered.find((p) => p.id === targetId);
+    if (!source) {
+      alert('선택된 매물 정보를 찾을 수 없습니다.');
+      return;
+    }
+
+    setCopySourceProperty(source);
+    setCopyPropertyNumber(suggestNextPropertyNumber(source.propertyNumber));
+    setCopyPropertyName((source.propertyName || '').trim());
+    setCopyOpenEditAfter(true);
+    setCopyIncludeCustomer(true);
+    setCopyIncludePhotos(false);
+  };
+
+  const stripRelationIds = <T extends Record<string, any> | undefined>(detail: T) => {
+    if (!detail) return undefined;
+    const { id: _id, propertyId: _pid, createdAt: _ca, updatedAt: _ua, ...rest } = detail;
+    return rest;
+  };
+
+  const handleExecutePropertyCopy = async () => {
+    if (!copySourceProperty) return;
+    const nextNumber = copyPropertyNumber.trim();
+    const nextName = copyPropertyName.trim();
+
+    if (!nextNumber) {
+      alert('새 매물번호를 입력해주세요.');
+      return;
+    }
+    if (properties.some((p) => (p.propertyNumber || '').trim() === nextNumber)) {
+      alert(`이미 등록된 매물번호(${nextNumber})입니다. 다른 매물번호를 입력해주세요.`);
+      return;
+    }
+
+    setIsCopySubmitting(true);
+    try {
+      const src = copySourceProperty;
+      let copiedImages: string[] | undefined = undefined;
+      if (copyIncludePhotos && src.images && src.images.length > 0) {
+        copiedImages = src.images;
+        if (src.id && ((src as any).photoCount || 0) > src.images.length) {
+          try {
+            const fullRes = await fetch(`/api/properties?id=${encodeURIComponent(src.id)}&fullPhotos=true`);
+            if (fullRes.ok) {
+              const fullData = await fullRes.json();
+              const item = Array.isArray(fullData) ? fullData[0] : fullData;
+              if (item?.images && Array.isArray(item.images) && item.images.length > 0) {
+                copiedImages = item.images;
+              }
+            }
+          } catch {}
+        }
+      }
+
+      const payload: Record<string, any> = {
+        propertyNumber: nextNumber,
+        propertyName: nextName || undefined,
+        receiptDate: new Date().toISOString().split('T')[0],
+        inflowPath: src.inflowPath || undefined,
+        propertyType: src.propertyType,
+        status: 'AVAILABLE',
+        transactionType: src.transactionType,
+        address: src.address,
+        roadAddress: src.roadAddress || undefined,
+        jibunAddress: src.jibunAddress || undefined,
+        detailAddress: src.detailAddress || undefined,
+        images: copiedImages,
+        latitude: src.latitude,
+        longitude: src.longitude,
+        direction: src.direction,
+        directionCriteria: src.directionCriteria,
+        availableDate: src.availableDate || undefined,
+        isImmediateAvailable: !!src.isImmediateAvailable,
+        price: src.price,
+        negotiablePrice: src.negotiablePrice,
+        deposit: src.deposit,
+        negotiableDeposit: src.negotiableDeposit,
+        monthlyRent: src.monthlyRent,
+        negotiableMonthlyRent: src.negotiableMonthlyRent,
+        isMonthlyRentVat: !!src.monthlyRentVat,
+        monthlyRentVat: !!src.monthlyRentVat,
+        premium: src.premium,
+        negotiablePremium: src.negotiablePremium,
+        isNoPremium: !!src.isNoPremium,
+        maintenanceFee: src.maintenanceFee,
+        isNoMaintenanceFee: !!src.isNoMaintenanceFee,
+        isMaintenanceFeeVat: !!src.maintenanceFeeVat,
+        maintenanceFeeVat: !!src.maintenanceFeeVat,
+        maintenanceFeeDetails: src.maintenanceFeeDetails,
+        restrictedBusinessTypes: src.restrictedBusinessTypes,
+        collateral: src.collateral,
+        purchasePrice: src.purchasePrice,
+        currentMarketPrice: src.currentMarketPrice,
+        marketPriceBasis: src.marketPriceBasis,
+        consultationNotes: src.consultationNotes,
+        landArea: src.landArea,
+        totalFloorArea: src.totalFloorArea,
+        approvalDate: src.approvalDate,
+        buildingRegisterUse: src.buildingRegisterUse,
+        customerId: copyIncludeCustomer ? src.customerId : undefined,
+        ownerSameAsCustomer: copyIncludeCustomer ? (src.ownerSameAsCustomer ?? true) : true,
+        ownerCustomerId: copyIncludeCustomer && src.ownerSameAsCustomer === false ? src.ownerCustomerId : undefined,
+        ownerName: copyIncludeCustomer && src.ownerSameAsCustomer === false ? src.ownerName : undefined,
+        ownerGender: copyIncludeCustomer && src.ownerSameAsCustomer === false ? src.ownerGender : undefined,
+        ownerPhone: copyIncludeCustomer && src.ownerSameAsCustomer === false ? src.ownerPhone : undefined,
+        ownerCarrier: copyIncludeCustomer && src.ownerSameAsCustomer === false ? src.ownerCarrier : undefined,
+        managerName: src.managerName || currentUser?.name || '사무실',
+        assignedAgents: Array.isArray(src.assignedAgents) ? src.assignedAgents : [],
+        createdById: currentUser?.id,
+        creatorName: currentUser?.name,
+        currentUser,
+        apartmentDetail: src.propertyType === 'APARTMENT' ? stripRelationIds(src.apartmentDetail as any) : undefined,
+        houseDetail: src.propertyType === 'HOUSE' ? stripRelationIds(src.houseDetail as any) : undefined,
+        storeDetail: src.propertyType === 'STORE' ? stripRelationIds(src.storeDetail as any) : undefined,
+        officeDetail: src.propertyType === 'OFFICE' ? stripRelationIds(src.officeDetail as any) : undefined,
+        factoryWarehouseDetail: src.propertyType === 'FACTORY_WAREHOUSE' ? stripRelationIds(src.factoryWarehouseDetail as any) : undefined,
+        landDetail: src.propertyType === 'LAND' ? stripRelationIds(src.landDetail as any) : undefined,
+      };
+
+      const res = await fetch('/api/properties', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-user-id': currentUser?.id || '',
+          'x-user-name': encodeURIComponent(currentUser?.name || ''),
+          'x-user-role': currentUser?.role || 'ADMIN',
+        },
+        body: JSON.stringify(payload),
+      });
+
+      const created = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(created.error || '매물 복사에 실패했습니다.');
+      }
+
+      setFiltered((prev) => [created, ...prev]);
+      if (onPropertyUpdated) {
+        onPropertyUpdated(created);
+      }
+
+      setSelectedPropertyIds(new Set());
+      setCopySourceProperty(null);
+
+      if (copyOpenEditAfter && onEditProperty) {
+        onEditProperty(created);
+      } else {
+        alert(`[#${created.propertyNumber}] 매물이 성공적으로 복사 등록되었습니다.`);
+      }
+    } catch (err: any) {
+      alert(err.message || '매물 복사 중 오류가 발생했습니다.');
+    } finally {
+      setIsCopySubmitting(false);
+    }
+  };
 
   // 매물 목록 카드에서 추가 권한자 원클릭 삭제 (개업공인중개사 전용, 기존 데이터 100% 보존)
   const handleQuickRemoveAssignedAgent = async (
@@ -948,6 +1185,85 @@ export const PropertyList: React.FC<PropertyListProps> = ({
     );
   };
 
+  // 3) 매물관리자 명칭 + 실제 이 매물에 대한 열람/수정 권한을 가진 사용자 전체 표시
+  const renderManagerPermissions = (property: PropertyItem) => {
+    const rawManager = (property.managerName || '').trim();
+    const assignedList = Array.isArray(property.assignedAgents) ? property.assignedAgents : [];
+    const creatorName = (property.creatorName || '').trim();
+    const isManagerAdmin = rawManager.includes('개업공인중개사') || rawManager.includes('대표');
+    const isManagerOffice = rawManager === '사무실' || rawManager.includes('사무실');
+
+    const normalizedIncluded = new Set<string>();
+    normalizedIncluded.add('개업공인중개사');
+    normalizedIncluded.add('개업공인중개사 (대표)');
+    if (rawManager) normalizedIncluded.add(rawManager);
+    assignedList.forEach((a) => normalizedIncluded.add(a));
+
+    const showCreatorChip =
+      !!creatorName &&
+      !normalizedIncluded.has(creatorName) &&
+      !creatorName.includes('개업공인중개사') &&
+      !creatorName.includes('대표') &&
+      !creatorName.includes('사무실');
+
+    return (
+      <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+        <span className="text-[11px] font-extrabold text-slate-600 shrink-0">
+          매물관리자:
+        </span>
+        {/* 개업공인중개사(대표)는 모든 매물에 대한 실제 열람·수정·삭제 권한을 항상 보유 */}
+        <span
+          className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-purple-100 text-purple-900 border border-purple-200 shrink-0"
+          title="개업공인중개사(대표)는 모든 매물의 열람·수정·삭제 권한을 보유합니다"
+        >
+          👑 개업공인중개사 (대표)
+        </span>
+        {rawManager && !isManagerAdmin && (
+          <span
+            className={`px-1.5 py-0.2 rounded text-[10px] font-bold shrink-0 border ${
+              isManagerOffice
+                ? 'bg-slate-100 text-slate-700 border-slate-300'
+                : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+            }`}
+            title={isManagerOffice ? '사무실 공용 매물 (전체 직원 열람·수정 가능)' : `주 담당 관리자: ${rawManager}`}
+          >
+            {isManagerOffice ? '🏢 사무실 (전체 직원 공용)' : `👤 ${rawManager} (주담당)`}
+          </span>
+        )}
+        {showCreatorChip && (
+          <span
+            className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 shrink-0"
+            title={`최초 등록자(${creatorName})도 해당 매물 열람·수정 권한을 보유합니다`}
+          >
+            ✍️ {creatorName} (등록)
+          </span>
+        )}
+        {assignedList.map((agent) => {
+          const isAgentOffice = agent === '사무실' || agent.includes('사무실');
+          return (
+            <span
+              key={agent}
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-bold rounded-md bg-blue-50 text-blue-800 border border-blue-200"
+              title={isAgentOffice ? '사무실 공용 (전체 직원 열람·수정 가능)' : `추가 권한자: ${agent}`}
+            >
+              <span>{isAgentOffice ? '🏢 사무실 (전체 직원 공용)' : `👥 ${agent}`}</span>
+              {isOwnerAdmin && onPropertyUpdated && (
+                <button
+                  type="button"
+                  onClick={(e) => handleQuickRemoveAssignedAgent(e, property, agent)}
+                  title={`'${agent}' 권한자 삭제 (개업공인중개사 전용)`}
+                  className="ml-0.5 px-1 rounded text-rose-500 hover:text-white hover:bg-rose-500 font-black leading-none transition-colors cursor-pointer"
+                >
+                  ✕
+                </button>
+              )}
+            </span>
+          );
+        })}
+      </div>
+    );
+  };
+
   return (
     <div className="space-y-4">
       
@@ -1063,6 +1379,26 @@ export const PropertyList: React.FC<PropertyListProps> = ({
             )}
           </button>
 
+          {/* 체크 선택한 매물 복사 버튼 (같은 주소 다른 호실·층 등록용) */}
+          <button
+            type="button"
+            onClick={handleOpenCopyPropertyModal}
+            title="체크 선택한 매물의 주소·옵션 등을 그대로 유지하고 매물번호/매물명만 바꿔 새 매물로 복사합니다"
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-black border rounded-lg shadow-2xs transition-all active:scale-95 cursor-pointer shrink-0 whitespace-nowrap ${
+              selectedPropertyIds.size === 1
+                ? 'text-white bg-indigo-600 hover:bg-indigo-700 border-indigo-700 ring-2 ring-indigo-300'
+                : 'text-indigo-700 bg-indigo-50 hover:bg-indigo-600 hover:text-white border-indigo-300'
+            }`}
+          >
+            <Copy className="w-3.5 h-3.5 shrink-0" />
+            <span>매물복사</span>
+            {selectedPropertyIds.size === 1 && (
+              <span className="px-1.5 py-0.2 rounded-full bg-white text-indigo-700 text-[10px] font-black">
+                1
+              </span>
+            )}
+          </button>
+
           <button
             type="button"
             onClick={() => exportPropertiesToExcel(sortedFiltered)}
@@ -1173,13 +1509,18 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                           )}
                         </div>
 
-                        {/* 사진 하단 매물명: 사진 가로 폭(w-full / sm:w-24)을 넘지 않고 띄어쓰기 단위로 깔끔하게 줄바꿈 */}
+                        {/* 사진 하단 매물번호 + 매물명: 사진 가로 폭(w-full / sm:w-24)을 넘지 않고 깔끔하게 표기 */}
+                        {property.propertyNumber && (
+                          <div className="mt-1.5 w-full px-1 py-0.5 text-center rounded bg-indigo-50 text-indigo-700 border border-indigo-200 font-mono text-[11px] font-extrabold leading-tight break-all">
+                            #{property.propertyNumber}
+                          </div>
+                        )}
                         {(() => {
                           const thumbName = (property.propertyName || '').trim() || getPropertyDisplayName(property);
                           if (!thumbName) return null;
                           return (
                             <div
-                              className="mt-1.5 w-full px-0.5 text-center text-[15px] font-black text-slate-900 leading-[1.22] tracking-tight break-keep [overflow-wrap:anywhere]"
+                              className="mt-1 w-full px-0.5 text-center text-[15px] font-black text-slate-900 leading-[1.22] tracking-tight break-keep [overflow-wrap:anywhere]"
                               title={thumbName}
                             >
                               {thumbName}
@@ -1240,11 +1581,6 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                               <span className="px-1.5 py-0.5 text-[11px] font-bold rounded-md bg-slate-100 text-slate-800 shrink-0">
                                 {property.transactionType}
                               </span>
-                              {property.propertyNumber && (
-                                <span className="px-1.5 py-0.5 text-[11px] font-bold font-mono rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200 shrink-0">
-                                  #{property.propertyNumber}
-                                </span>
-                              )}
                               {isContracted && (
                                 <span className="px-2 py-0.5 text-[11px] font-black rounded-md bg-rose-600 text-white shadow-xs shrink-0 flex items-center gap-0.5 border border-rose-300 animate-pulse">
                                   <CheckCircle2 className="w-3 h-3" />
@@ -1444,46 +1780,7 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                         </div>
 
                         <div className="mt-2 pt-1.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
-                          <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-                            <span className="text-slate-400 font-mono text-[11px]">
-                              #{property.propertyNumber}
-                            </span>
-                            {property.managerName && (
-                              <span className={`px-1.5 py-0.2 rounded text-[10px] font-bold ${
-                                property.managerName.includes('개업공인중개사')
-                                  ? 'bg-purple-100 text-purple-900 border border-purple-200'
-                                  : property.managerName === '사무실'
-                                  ? 'bg-slate-100 text-slate-600'
-                                  : 'bg-emerald-50 text-emerald-800'
-                              }`}>
-                                {property.managerName.includes('개업공인중개사')
-                                  ? '👑 개업공인중개사'
-                                  : property.managerName === '사무실'
-                                  ? '🏢 사무실'
-                                  : `👤 ${property.managerName}`}
-                              </span>
-                            )}
-                            {Array.isArray(property.assignedAgents) && property.assignedAgents.length > 0 && (
-                              property.assignedAgents.map((agent) => (
-                                <span
-                                  key={agent}
-                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-bold rounded-md bg-blue-50 text-blue-800 border border-blue-200"
-                                >
-                                  <span>👥 {agent}</span>
-                                  {isOwnerAdmin && onPropertyUpdated && (
-                                    <button
-                                      type="button"
-                                      onClick={(e) => handleQuickRemoveAssignedAgent(e, property, agent)}
-                                      title={`'${agent}' 권한자 삭제 (개업공인중개사 전용)`}
-                                      className="ml-0.5 px-1 rounded text-rose-500 hover:text-white hover:bg-rose-500 font-black leading-none transition-colors cursor-pointer"
-                                    >
-                                      ✕
-                                    </button>
-                                  )}
-                                </span>
-                              ))
-                            )}
-                          </div>
+                          {renderManagerPermissions(property)}
                           <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap ml-auto">
                             {/* 카드에서 바로 판매완료/진행중 원클릭 상태 전환 버튼 */}
                             {canEditItem(currentUser, property) && onPropertyUpdated && (
@@ -1516,10 +1813,26 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                                   e.stopPropagation();
                                   onEditProperty(property);
                                 }}
-                                className="text-[11px] font-bold text-slate-500 hover:text-indigo-600 flex items-center gap-0.5 px-1.5 py-0.5 rounded hover:bg-slate-100 transition-colors"
+                                className="text-[11px] font-bold text-slate-500 hover:text-indigo-600 flex items-center gap-0.5 px-1.5 py-0.5 rounded hover:bg-slate-100 transition-colors cursor-pointer"
                               >
                                 <Edit3 className="w-3 h-3" />
                                 <span>수정</span>
+                              </button>
+                            )}
+                            {isOwnerAdmin && (
+                              <button
+                                type="button"
+                                disabled={deletingPropertyId === property.id}
+                                onClick={(e) => handleQuickDeleteProperty(e, property)}
+                                title="매물 영구 삭제 (개업공인중개사 전용)"
+                                className="text-[11px] font-bold text-rose-600 hover:text-white hover:bg-rose-600 border border-rose-200 hover:border-rose-600 flex items-center gap-0.5 px-1.5 py-0.5 rounded transition-colors cursor-pointer disabled:opacity-50"
+                              >
+                                {deletingPropertyId === property.id ? (
+                                  <Loader2 className="w-3 h-3 animate-spin" />
+                                ) : (
+                                  <Trash2 className="w-3 h-3" />
+                                )}
+                                <span>삭제</span>
                               </button>
                             )}
                             <button
@@ -1981,6 +2294,11 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                             </span>
                           </div>
                         )}
+
+                        {/* 매물관리자 및 실제 권한 보유자 목록 */}
+                        <div className="mt-2 pt-2 border-t border-slate-100" onClick={(e) => e.stopPropagation()}>
+                          {renderManagerPermissions(property)}
+                        </div>
                       </div>
                     </div>
 
@@ -2062,6 +2380,21 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                             }`}
                           >
                             {isContracted ? '진행복원' : '판매완료'}
+                          </button>
+                        )}
+                        {isOwnerAdmin && (
+                          <button
+                            type="button"
+                            disabled={deletingPropertyId === property.id}
+                            onClick={(e) => handleQuickDeleteProperty(e, property)}
+                            title="매물 영구 삭제 (개업공인중개사 전용)"
+                            className="p-1.5 rounded-lg text-rose-600 bg-rose-50 hover:bg-rose-600 hover:text-white border border-rose-200 transition-colors cursor-pointer disabled:opacity-50"
+                          >
+                            {deletingPropertyId === property.id ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Trash2 className="w-3.5 h-3.5" />
+                            )}
                           </button>
                         )}
                       </div>
@@ -2381,6 +2714,161 @@ export const PropertyList: React.FC<PropertyListProps> = ({
         onClose={() => setAdProgressProperty(null)}
         onSaved={handleAdProgressSaved}
       />
+
+      {/* 6. 동일 주소 매물복사 모달 (매물번호/매물명만 다르게 복제 후 상세 기타정보 수정) */}
+      {copySourceProperty && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4"
+          onClick={() => !isCopySubmitting && setCopySourceProperty(null)}
+        >
+          <div
+            className="bg-white rounded-2xl shadow-2xl border border-indigo-200 max-w-md w-full p-5 sm:p-6 space-y-4 animate-in zoom-in-95 duration-150"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-2 pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">
+                  <Copy className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-slate-900">
+                    선택 매물 복사 (동일 주소 신규 등록)
+                  </h3>
+                  <p className="text-[11px] font-medium text-slate-500 mt-0.5">
+                    원본 매물의 주소·대장정보·기본옵션은 유지하고 매물번호/매물명만 새로 등록합니다.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={isCopySubmitting}
+                onClick={() => setCopySourceProperty(null)}
+                className="p-1 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* 원본 매물 요약 */}
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1 text-xs">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="px-1.5 py-0.5 rounded bg-blue-600 text-white text-[10px] font-bold">
+                  {PROPERTY_TYPE_LABELS[copySourceProperty.propertyType]}
+                </span>
+                <span className="px-1.5 py-0.5 rounded bg-white border border-slate-300 text-slate-700 text-[10px] font-bold">
+                  {copySourceProperty.transactionType}
+                </span>
+                <span className="font-mono font-bold text-indigo-700 text-[11px]">
+                  원본 #{copySourceProperty.propertyNumber}
+                </span>
+              </div>
+              <div className="font-bold text-slate-800 truncate">
+                {copySourceProperty.roadAddress || copySourceProperty.address}
+                {copySourceProperty.detailAddress ? ` ${copySourceProperty.detailAddress}` : ''}
+              </div>
+              <div className="text-[11px] text-slate-600 font-semibold">
+                {getPriceDisplay(copySourceProperty)}
+              </div>
+            </div>
+
+            {/* 새 매물번호 / 매물명 입력 */}
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-extrabold text-slate-700 mb-1">
+                  새 매물번호 (고유번호) <span className="text-rose-600">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={copyPropertyNumber}
+                  onChange={(e) => setCopyPropertyNumber(e.target.value)}
+                  placeholder="예: 부상임 HB135"
+                  className="w-full px-3 py-2 text-sm font-bold text-slate-900 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+                {copyPropertyNumber.trim() &&
+                  properties.some((p) => (p.propertyNumber || '').trim() === copyPropertyNumber.trim()) && (
+                    <p className="text-[11px] font-bold text-rose-600 mt-1">
+                      이미 등록된 매물번호입니다. 다른 번호를 입력해주세요.
+                    </p>
+                  )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-extrabold text-slate-700 mb-1">
+                  새 매물명 (선택 - 층수/호수 구분용)
+                </label>
+                <input
+                  type="text"
+                  value={copyPropertyName}
+                  onChange={(e) => setCopyPropertyName(e.target.value)}
+                  placeholder="예: 영실메디컬빌딩6층"
+                  className="w-full px-3 py-2 text-sm font-bold text-slate-900 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+
+              {/* 복사 옵션 */}
+              <div className="bg-indigo-50/70 border border-indigo-200 rounded-xl p-3 space-y-2 text-xs">
+                <label className="flex items-center gap-2 cursor-pointer font-bold text-indigo-950">
+                  <input
+                    type="checkbox"
+                    checked={copyOpenEditAfter}
+                    onChange={(e) => setCopyOpenEditAfter(e.target.checked)}
+                    className="w-4 h-4 rounded text-indigo-600"
+                  />
+                  <span>복사 직후 [매물 수정 창] 자동 열기 (기타정보·층수·금액 수정)</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer font-semibold text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={copyIncludeCustomer}
+                    onChange={(e) => setCopyIncludeCustomer(e.target.checked)}
+                    className="w-4 h-4 rounded text-indigo-600"
+                  />
+                  <span>의뢰인 · 등기부상 소유주 정보도 함께 연결</span>
+                </label>
+                {copySourceProperty.images && copySourceProperty.images.length > 0 && (
+                  <label className="flex items-center gap-2 cursor-pointer font-semibold text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={copyIncludePhotos}
+                      onChange={(e) => setCopyIncludePhotos(e.target.checked)}
+                      className="w-4 h-4 rounded text-indigo-600"
+                    />
+                    <span>등록된 사진({(copySourceProperty as any).photoCount ?? copySourceProperty.images.length}장)도 함께 복사</span>
+                  </label>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                disabled={isCopySubmitting}
+                onClick={() => setCopySourceProperty(null)}
+                className="px-3.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                disabled={
+                  isCopySubmitting ||
+                  !copyPropertyNumber.trim() ||
+                  properties.some((p) => (p.propertyNumber || '').trim() === copyPropertyNumber.trim())
+                }
+                onClick={handleExecutePropertyCopy}
+                className="px-4 py-2 text-xs font-black text-white bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-300 rounded-xl shadow-md transition-all active:scale-95 cursor-pointer flex items-center gap-1.5"
+              >
+                {isCopySubmitting ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Copy className="w-4 h-4" />
+                )}
+                <span>매물 복사 등록하기</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
